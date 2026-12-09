@@ -1,5 +1,6 @@
 # ================= CONTEKAN =================
-# File ini: "studio" pembuat foto hidup (cinemagraph). Website TIDAK menjalankan
+# File ini: "studio" pembuat foto hidup (cinemagraph). Efek peti emas, matahari,
+# asap iblis/bulan & simbol berputar ada di efek.py (punya CONTEKAN sendiri). Website TIDAK menjalankan
 # file ini. Skrip ini dipakai sekali saja untuk "memanggang" gambar diam jadi
 # video loop (daun jatuh tertiup angin, menumpuk di tanah, ranting bergoyang).
 # Hasilnya: foto-hidup/media/latar.mp4, latar.webm, latar-poster.jpg
@@ -7,11 +8,11 @@
 # Cari "GANTI:" (Ctrl+F) untuk melompat ke tiap bagian.
 #
 # 1. Lama satu putaran loop  -> cari  DETIK
-#    Pilihan: 12 (cepat) | 16 <- dipakai sekarang | 20 | 24 (lebih santai)
+#    Pilihan: 12 (cepat) | 24 <- dipakai sekarang | 48 (harus kelipatan 4)
 # 2. Kehalusan gerak (fps)   -> cari  FPS
 #    Pilihan: 24 <- dipakai sekarang (sinematik) | 30 | 60 (file 2x lebih besar)
 # 3. Jumlah daun jatuh       -> cari  JUMLAH_DAUN_JATUH
-#    Pilihan: 25 (sepi) | 45 <- dipakai sekarang | 70 (ramai) | 100 (badai)
+#    Pilihan: 35 (sepi) | 65 <- dipakai sekarang | 100 (ramai) | 150 (badai)
 # 4. Tebal tumpukan daun     -> cari  JUMLAH_DAUN_TANAH
 #    Pilihan: 60 (tipis) | 130 <- dipakai sekarang | 220 (tebal)
 # 5. Kekuatan angin          -> cari  ANGIN
@@ -24,11 +25,12 @@
 # Cara menjalankan (Terminal VS Code, dari folder Azel-Project):
 #   pip install pillow numpy        (sekali saja)
 #   python3 foto-hidup/alat/buat_animasi.py
-# Butuh program ffmpeg terpasang. Lama render: +-1 menit.
+# Butuh program ffmpeg terpasang. Lama render: +-5 menit.
 # ============================================
 import math, os, random, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+from efek import Efek
 
 DASAR = os.path.dirname(os.path.abspath(__file__))
 MEDIA = os.path.join(DASAR, "..", "media")
@@ -36,9 +38,9 @@ SUMBER = os.path.join(MEDIA, "latar-asli.jpg")
 
 W, H = 1920, 1080
 FPS = 24                  # GANTI: kehalusan -> 24 <- sekarang | 30 | 60
-DETIK = 16                # GANTI: panjang loop (detik) -> 12 | 16 <- sekarang | 20 | 24
+DETIK = 24                # GANTI: panjang loop (detik) -> 12 | 24 <- sekarang | 48 (harus kelipatan 4)
 N = FPS * DETIK
-JUMLAH_DAUN_JATUH = 45    # GANTI: 25 | 45 <- sekarang | 70 | 100
+JUMLAH_DAUN_JATUH = 65    # GANTI: 35 | 65 <- sekarang | 100 | 150
 JUMLAH_DAUN_TANAH = 130   # GANTI: 60 | 130 <- sekarang | 220
 ANGIN = 1.0               # GANTI: 0.6 | 1.0 <- sekarang | 1.6
 GOYANG_RANTING = 2.6      # GANTI: 0 | 1.5 | 2.6 <- sekarang | 4
@@ -197,7 +199,10 @@ def warp(arr, t):
 def main():
     latar = Image.open(SUMBER).convert("RGB").resize((W, H), Image.LANCZOS)
     latar_np = np.asarray(latar).astype(np.float32)
+    efek = Efek(latar_np, DETIK, FPS)
+    latar_np = efek.base            # latar dengan simbol-simbol sudah "diangkat"
     kanopi = latar_np[:GY, :GX].copy()
+    hanya = os.environ.get("PRATINJAU")   # contoh: PRATINJAU=0,100,200 -> simpan PNG saja
 
     # bayangan lembut di bawah tumpukan daun
     bayang = Image.new("L", (W, H), 0)
@@ -208,14 +213,21 @@ def main():
     gelap = Image.new("RGBA", (W, H), (70, 45, 20, 0))
     gelap.putalpha(bayang)
 
-    ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
+    ff = None if hanya else subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
                            "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "slow",
                            "-crf", "21", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
                            os.path.join(MEDIA, "latar.mp4")], stdin=subprocess.PIPE)
-    for f in range(N):
+    daftar = [int(x) for x in hanya.split(",")] if hanya else range(N)
+    for f in daftar:
         t = f / FPS
         frame = latar_np.copy()
         frame[:GY, :GX] = warp(kanopi, t)
+        efek.gambar_segel(frame, t)
+        efek.gambar_alkimia(frame, t)
+        bersih = frame.copy()
+        efek.gambar_emas(frame, t)
+        efek.gambar_gelap(frame, t, bersih)
+        efek.gambar_kilau(frame, t)
         kanvas = Image.fromarray(frame.clip(0, 255).astype(np.uint8)).convert("RGBA")
         kanvas.alpha_composite(gelap)
         w = tiupan(t)
@@ -231,11 +243,16 @@ def main():
                 terbang.append((d, p))
         for d, p in terbang:
             tempel(kanvas, SPRITE[d["s"]], *p[:5], p[6])
+        if hanya:
+            kanvas.convert("RGB").save(os.path.join(os.environ.get("PRATINJAU_DIR", MEDIA), f"pratinjau-{f}.png"))
+            continue
         ff.stdin.write(kanvas.convert("RGB").tobytes())
         if f == 0:
             kanvas.convert("RGB").save(os.path.join(MEDIA, "latar-poster.jpg"), quality=88)
         if f % 48 == 0:
             print(f"frame {f}/{N}", flush=True)
+    if hanya:
+        return
     ff.stdin.close()
     ff.wait()
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", os.path.join(MEDIA, "latar.mp4"),
