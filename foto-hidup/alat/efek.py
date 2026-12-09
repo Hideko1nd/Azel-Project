@@ -2,9 +2,11 @@
 # File ini: semua efek "hidup" selain daun, dipakai oleh buat_animasi.py.
 #   - Peti emas            : berkilau seperti logam emas di tempat terang
 #                            (pantulan cahaya menyapu, kerlip, glint)
-#   - Matahari langit      : lingkaran cahaya, sinar berputar, lidah api
-#   - Iblis                : aura gelap + asap hitam mengalir ke belakang (kiri)
-#   - Jubah 6 tengkorak    : berkibar tertiup angin
+#   - Matahari langit      : sinar berdenyut + lidah api (hanya di area matahari)
+#   - Iblis                : aura gelap + asap hitam TIPIS mengalir ke belakang (kiri)
+#   - Jubah 6 tengkorak    : HANYA kain yang berkibar (layer terpisah, tulang diam)
+# PRINSIP: setiap efek hanya boleh mengubah piksel di zonanya sendiri.
+# Zona itu dicatat (izin_statis + izin_dinamis) dan dicek oleh cek_piksel.py.
 #   - Segel heksagram      : bintang berputar 60 derajat tiap beberapa detik,
 #                            simbol planet bertukar posisi (tetap tegak)
 #   - Simbol alkimia kiri  : segitiga berputar 180 derajat (bertukar tempat),
@@ -17,33 +19,35 @@
 # 2. Jumlah kilauan di peti    -> cari  JUMLAH_KILAU
 #    Pilihan: 20 | 40 <- dipakai sekarang | 60
 # 3. Tebal asap hitam          -> cari  KUAT_ASAP
-#    Pilihan: 0.6 (tipis) | 1.0 <- dipakai sekarang | 1.6 (pekat)
+#    Pilihan: 0.6 (tipis) <- dipakai sekarang | 1.0 (sedang) | 1.6 (pekat)
 # 4. Warna asap                -> cari  WARNA_ASAP
 #    Pilihan: (26,18,22) hitam-ungu <- sekarang | (10,10,10) hitam pekat | (40,10,10) merah darah
 # 5. Arah asap (px/detik)      -> cari  ARAH_ASAP
-#    Pilihan: (-60,-22) ke kiri-atas/belakang <- sekarang | (0,-50) lurus naik | (-90,0) datar
+#    Pilihan: (-60,-22) ke kiri-atas/belakang <- sekarang | (-40,-35) lebih naik | (-90,0) datar
 # 6. Berapa kali segel berputar per loop -> cari  PUTARAN_SEGEL
 #    Pilihan: 6 <- sekarang (tiap 4 detik) | 3 (searah 120 derajat, tiap 8 detik)
 # 7. Lama gerak berputar (detik)  -> cari  LAMA_PUTAR
 #    Pilihan: 0.9 (cepat) | 1.4 <- sekarang | 2.0 (pelan)
 # 8. Kibaran jubah (px di ujung kain) -> cari  KIBAR_JUBAH
-#    Pilihan: 0 (diam) | 3 (sepoi) | 6.5 <- sekarang | 9 (angin kencang)
+#    Pilihan: 0 (diam) | 2.5 (sepoi) | 4.5 <- sekarang (sedang) | 7 (kencang)
 # ============================================
-import math, random
+import math, os, random
+import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
 TAU = 2 * math.pi
 KUAT_EMAS = 1.0             # GANTI: 0.6 | 1.0 <- sekarang | 1.5
 JUMLAH_KILAU = 40           # GANTI: 20 | 40 <- sekarang | 60
-KUAT_ASAP = 1.0             # GANTI: 0.6 | 1.0 <- sekarang | 1.6
+KUAT_ASAP = 0.6             # GANTI: 0.6 <- sekarang | 1.0 | 1.6
 WARNA_ASAP = (26, 18, 22)   # GANTI: (26,18,22) | (10,10,10) | (40,10,10)
-ARAH_ASAP = (-60.0, -22.0)  # GANTI: (-60,-22) | (0,-50) | (-90,0)
+ARAH_ASAP = (-60.0, -22.0)  # GANTI: (-60,-22) | (-40,-35) | (-90,0)
 PUTARAN_SEGEL = 6           # GANTI: 6 <- sekarang | 3
 LAMA_PUTAR = 1.4            # GANTI: 0.9 | 1.4 <- sekarang | 2.0
-KIBAR_JUBAH = 6.5           # GANTI: 0 | 3 | 6.5 <- sekarang | 9
+KIBAR_JUBAH = 4.5           # GANTI: 0 | 2.5 | 4.5 <- sekarang | 7
 EMAS = np.array([255, 188, 70], np.float32) / 255
 TINTA = (62, 44, 28)
+CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lapisan", "cache.npz")
 
 
 # ---------------- alat bantu ----------------
@@ -147,6 +151,9 @@ class Efek:
         self.D = detik
         self.asli = asli
         self.base = asli.copy()
+        self.lap = np.load(CACHE)            # hasil lapisan.py
+        self.izin_statis = np.zeros(asli.shape[:2], bool)
+        self.izin_dinamis = np.zeros(asli.shape[:2], bool)
         rnd = random.Random(21)
         H, W = asli.shape[:2]
 
@@ -190,45 +197,24 @@ class Efek:
             D = tinta_dari(self.asli, est, a, b, c_, d)
             D[dmin[b - y0:d - y0, a - x0:c_ - x0] < 2.3] = 0
             self.simbol.append(((a + c_) / 2, (b + d) / 2, D))
-        # hapus isi segel, sisakan matahari di tengah
-        k_ = np.hypot((xx - ecx) / (rx + 7), (yy - ecy) / (ry + 7))
-        hapus = np.clip((1.0 - k_) / 0.03, 0, 1)
-        rpus = np.hypot(xx - self.c[0], yy - self.c[1])
-        hapus *= np.clip((rpus - 31) / 3, 0, 1)
+        # angkat simbol planet dari latar (garis bintang & lingkaran ASLI tetap)
         gh, gw = y1 - y0, x1 - x0
         isi = est[y0:y1, x0:x1] + self.butir[:gh, :gw]
-        self.base[y0:y1, x0:x1] = reg * (1 - hapus[..., None]) + isi * hapus[..., None]
-        # gambar ulang lingkaran (statis)
-        L = self._garis_lingkaran()
-        self.base[y0:y1, x0:x1] *= 1 - L[..., None] * (1 - np.array(TINTA, np.float32) / 255)
-
-    def _kanvas_segel(self):
-        x0, y0, x1, y1 = self.sg
-        s = 4
-        return Image.new("L", ((x1 - x0) * s, (y1 - y0) * s), 0), s
-
-    def _garis_lingkaran(self):
-        x0, y0, x1, y1 = self.sg
-        im, s = self._kanvas_segel()
-        d = ImageDraw.Draw(im)
-        cx, cy, rx, ry = self.el
-        d.ellipse([(cx - rx - x0) * s, (cy - ry - y0) * s, (cx + rx - x0) * s, (cy + ry - y0) * s],
-                  outline=235, width=8)
-        return np.asarray(im.resize((x1 - x0, y1 - y0), Image.LANCZOS)).astype(np.float32) / 255
-
-    def _garis_bintang(self, phi):
-        x0, y0, x1, y1 = self.sg
-        im, s = self._kanvas_segel()
-        d = ImageDraw.Draw(im)
-        cx, cy = self.c
-        R = 70.5
-        for mulai in (-90, 90):
-            pts = []
-            for k in range(3):
-                a = math.radians(mulai + 120 * k) + phi
-                pts.append(((cx + R * math.cos(a) - x0) * s, (cy + R * math.sin(a) - y0) * s))
-            d.line(pts + [pts[0]], fill=235, width=7, joint="curve")
-        return np.asarray(im.resize((x1 - x0, y1 - y0), Image.LANCZOS)).astype(np.float32) / 255
+        for sx, sy, D in self.simbol:
+            h, w = D.shape[:2]
+            a, b = int(round(sx - w / 2)), int(round(sy - h / 2))
+            m = np.clip(blur((D.max(2) > 0).astype(np.float32), 1) * 2.5, 0, 1)[..., None]
+            self.base[b:b + h, a:a + w] = self.base[b:b + h, a:a + w] * (1 - m) + isi[b - y0:b - y0 + h, a - x0:a - x0 + w] * m
+        # layer bintang = tinta garis di dalam lingkaran (tanpa matahari tengah & lingkaran luar)
+        rpus = np.hypot(xx - self.c[0], yy - self.c[1])
+        zona = (rr < 0.9) & (rpus > 33)
+        self.s_zona = np.clip(blur(zona.astype(np.float32), 1), 0, 1)[..., None]
+        breg = self.base[y0:y1, x0:x1]
+        self.s_D = np.clip(1 - breg / (est[y0:y1, x0:x1] + 1e-3), 0, 1) * self.s_zona
+        self.s_D[self.s_D < 0.06] = 0
+        self.s_polos = breg * (1 - self.s_zona) + isi * self.s_zona      # segel tanpa garis bintang
+        self.s_pusat = (self.c[0] - x0, self.c[1] - y0)
+        self.izin_statis[y0:y1, x0:x1] |= np.hypot((xx - ecx) / (rx + 14), (yy - ecy) / (ry + 14)) < 1
 
     def sudut_segel(self, t):
         """Sudut (radian) & kecepatan 0..1. Diam, lalu berputar 360/PUTARAN_SEGEL derajat."""
@@ -242,12 +228,22 @@ class Efek:
     def gambar_segel(self, frame, t):
         x0, y0, x1, y1 = self.sg
         phi, gerak = self.sudut_segel(t)
-        L = self._garis_bintang(phi)
+        langkah = TAU / PUTARAN_SEGEL
+        lokal = phi - langkah * math.floor(phi / langkah + 1e-9)
         reg = frame[y0:y1, x0:x1]
-        reg *= 1 - L[..., None] * (1 - np.array(TINTA, np.float32) / 255)
-        # cahaya emas saat berputar + denyut halus saat diam
-        cah = 0.10 + 0.55 * gerak
-        screen(reg, EMAS, np.clip(blur(L, 3) * 2.2 * cah, 0, 1))
+        if lokal > 1e-4:
+            # bintang (tinta asli) diputar; mendekati akhir dibaurkan ke posisi asli
+            M = cv2.getRotationMatrix2D(self.s_pusat, -math.degrees(lokal), 1.0)
+            Dr = cv2.warpAffine(self.s_D, M, (x1 - x0, y1 - y0), flags=cv2.INTER_LINEAR)
+            baur = smooth((lokal / langkah - 0.86) / 0.14)
+            Dm = Dr * (1 - baur) + self.s_D * baur
+            reg[...] = reg * (1 - self.s_zona) + self.s_polos * self.s_zona * (1 - Dm)
+            g = blur(Dm.mean(2), 3) * 2.0 * gerak
+            screen(reg, EMAS, np.clip(g, 0, 1) * self.s_zona[..., 0])
+        elif abs(phi % TAU) < 1e-6 or abs(phi % TAU - TAU) < 1e-6:
+            # diam di posisi awal -> piksel asli 100%
+            reg[...] = self.asli[y0:y1, x0:x1]
+            return
         cx, cy = self.c
         for sx, sy, D in self.simbol:
             dx, dy = sx - cx, sy - cy
@@ -276,6 +272,7 @@ class Efek:
             m = blur(m, 1.5)[..., None]
             isi = est[b:d, a:c] + self.butir[:d - b, :c - a]
             self.base[b:d, a:c] = self.base[b:d, a:c] * (1 - m) + isi * m
+        self.izin_statis[400:670, 50:160] = True
 
     def gambar_alkimia(self, frame, t):
         # 4 babak: segitiga putar 180 | atas koin | segitiga putar 180 | bawah koin
@@ -297,7 +294,12 @@ class Efek:
                 aktif = (i == 0 and k == 1) or (i == 2 and k == 3)
                 if aktif:
                     sx = math.cos(TAU * u)
-            Dr = putar_D(D, sudut, sx) if (sudut % 360 or sx != 1.0) else D
+            if sudut % 360 == 0 and sx == 1.0:
+                h, w = D.shape[:2]
+                a, b = int(round(cx - w / 2)), int(round(cy - h / 2))
+                frame[b:b + h, a:a + w] = self.asli[b:b + h, a:a + w]    # diam -> piksel asli
+                continue
+            Dr = putar_D(D, sudut, sx)
             gelap_tempel(frame, Dr, cx, cy)
             if aktif and gerak > 0.02:
                 h, w = Dr.shape[:2]
@@ -313,8 +315,10 @@ class Efek:
         r, g, b = [a[Y0:Y1, X0:X1, i] for i in range(3)]
         lum = (r + g + b) / 3
         m = ((r > 150) & (g > 110) & (b < 125) & (r - b > 70)).astype(np.float32)
+        m[672 - Y0:] = 0            # baris tongkat di bawah peti: bukan emas
         self.peti_box = (X0, Y0, X1, Y1)
         self.peti = np.clip(blur(m, 2) * 1.6, 0, 1)
+        self.peti[673 - Y0:] = 0    # jangan merembes ke tongkat
         # kilauan: titik-titik paling terang di peti
         terang = (m > 0) & (lum > np.percentile(lum[m > 0], 80))
         ys, xs = np.nonzero(terang)
@@ -324,8 +328,20 @@ class Efek:
             n = rnd.choice([2, 3, 4, 6])
             self.kilau.append((X0 + xs[j], Y0 + ys[j], self.D / n, rnd.uniform(0, self.D / n),
                                rnd.uniform(0.7, 1.3), rnd.uniform(7, 15)))
-        # bintang langit yang berkelip
-        self.bintang = [(406, 50, 3), (431, 109, 4), (422, 192, 2), (517, 192, 3), (556, 92, 4)]
+        pk = np.zeros(self.asli.shape[:2], np.float32)
+        pk[Y0:Y1, X0:X1] = m
+        self.izin_statis |= cv2.dilate((pk > 0).astype(np.uint8), np.ones((41, 41), np.uint8)) > 0
+        # tongkat & tengkorak di sekitar peti tidak boleh ikut berkilau
+        lum_all = self.asli.mean(2)
+        bukan_emas = np.ones(self.asli.shape[:2], np.float32)
+        bukan_emas[Y0 - 20:Y1 + 20, X0 - 20:X1 + 20] = 1 - (pk[Y0 - 20:Y1 + 20, X0 - 20:X1 + 20] > 0)
+        self.peti_lindung = np.ones(self.asli.shape[:2], np.float32)
+        tongkat = np.zeros_like(bukan_emas)
+        tongkat[668:700, :] = 1
+        lind = np.clip(blur((tongkat * bukan_emas).astype(np.float32), 1) * 3, 0, 1)
+        skull = self.lap["tulang_depan"].astype(np.float32)
+        self.peti_lindung = 1 - np.maximum(lind, skull)
+        self.peti_lindung[Y0:Y1, X0:X1] = np.where(pk[Y0:Y1, X0:X1] > 0, 1, self.peti_lindung[Y0:Y1, X0:X1])
         # kilau logam: bagian timbul yang terang memantulkan cahaya paling kuat
         L = lum / 255
         self.timbul = np.clip((L - 0.55) / 0.3, 0, 1) * self.peti
@@ -342,6 +358,10 @@ class Efek:
         yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
         self.m_r = np.hypot(xx - self.sun[0], yy - self.sun[1])
         self.m_th = np.arctan2(yy - self.sun[1], xx - self.sun[0])
+        mh = self.lap["matahari"][y0:y1, x0:x1].astype(np.float32)
+        self.m_lapis = np.clip(blur(mh, 1), 0, 1) * np.clip((124 - self.m_r) / 6, 0, 1)
+        self.m_halo = np.exp(-(self.m_r / 80) ** 2) * np.clip((124 - self.m_r) / 30, 0, 1)
+        self.izin_statis[y0:y1, x0:x1] |= self.m_r < 126
         # warp lidah api untuk sinar matahari
         self.w_box = (190, 15, 432, 257)
         x0, y0, x1, y1 = self.w_box
@@ -395,17 +415,14 @@ class Efek:
         a = (b1 * (0.18 * pk + 0.55 * hl) + b2 * (0.10 * pk + 0.65 * hl) + kerlip * hl * 0.5
              + hl * (0.10 + 0.05 * math.sin(5 * ph)))
         screen(reg, np.array([1.0, 0.92, 0.66], np.float32), np.clip(a * k, 0, 1))
-        # pendar keemasan tipis di sekeliling peti
-        screen(reg, EMAS, np.clip(self.pinggir * (0.30 + 0.08 * math.sin(4 * ph)) * k, 0, 1))
-        # matahari di langit: lingkaran cahaya + sinar berputar + lidah api
+        # pendar keemasan tipis di sekeliling peti (tidak mengenai tongkat/tengkorak)
+        lin = self.peti_lindung[Y0:Y1, X0:X1]
+        screen(reg, EMAS, np.clip(self.pinggir * lin * (0.30 + 0.08 * math.sin(4 * ph)) * k, 0, 1))
+        # matahari di langit: sinar (tinta asli) berdenyut + lidah api, hanya di area matahari
         self._warp_matahari(frame, t)
         x0, y0, x1, y1 = self.sun_box
-        dn = 0.8 + 0.2 * math.sin(3 * ph + 0.4)
-        r = self.m_r
-        a = np.exp(-(r / 150) ** 2) * 0.30 * dn
-        a += (np.clip(np.cos(16 * self.m_th - 2 * ph), 0, 1) ** 6 * 0.22
-              + np.clip(np.cos(9 * self.m_th + 3 * ph + 0.7), 0, 1) ** 8 * 0.16) \
-            * np.clip((r - 85) / 30, 0, 1) * np.exp(-(r - 100) / 120) * dn
+        dn = 0.5 + 0.5 * math.sin(3 * ph + 0.4)
+        a = self.m_lapis * (0.10 + 0.22 * dn) + self.m_halo * (0.06 + 0.10 * dn)
         screen(frame[y0:y1, x0:x1], EMAS, np.clip(a * k, 0, 1))
 
     def gambar_kilau(self, frame, t):
@@ -415,11 +432,6 @@ class Efek:
                 continue
             s = math.sin(math.pi * u) ** 2 * kuat
             self._bintang4(frame, x, y, uk * (0.6 + 0.4 * s), s * KUAT_EMAS, u * 40)
-        ph = TAU * t / self.D
-        for i, (x, y, n) in enumerate(self.bintang):
-            s = max(0.0, math.sin(n * ph + i * 1.7)) ** 3
-            if s > 0.02:
-                self._bintang4(frame, x, y, 16 * (0.5 + 0.5 * s), s * 0.8, 0)
 
     def _bintang4(self, frame, x, y, ukuran, kuat, sudut):
         n = int(ukuran) + 2
@@ -434,6 +446,7 @@ class Efek:
         reg = frame[y - n:y + n + 1, x - n:x + n + 1]
         if reg.shape[:2] != a.shape:
             return
+        a = a * self.peti_lindung[y - n:y + n + 1, x - n:x + n + 1]
         screen(reg, np.array([1, 0.95, 0.78], np.float32), np.clip(a * kuat, 0, 1))
 
     # ================= AURA GELAP: iblis =================
@@ -512,7 +525,10 @@ class Efek:
         dens += self.aura_i * 0.40 * denyut
         alpha = 1 - np.exp(-dens * 2.2 * KUAT_ASAP)
         al = np.asarray(Image.fromarray(alpha.astype(np.float32), "F").resize((gx1 - gx0, gy1 - gy0), Image.BILINEAR))
-        al = np.clip(al, 0, 0.9)[..., None]
+        al = np.clip(al, 0, 0.9)
+        al[al < 1.5 / 255] = 0
+        self.izin_dinamis[gy0:gy1, gx0:gx1] |= al > 0
+        al = al[..., None]
         reg = frame[gy0:gy1, gx0:gx1]
         reg[...] = reg * (1 - al) + np.array(WARNA_ASAP, np.float32) * al
         # tubuh iblis tetap utuh di depan asap
@@ -524,62 +540,72 @@ class Efek:
             yy, xx = np.mgrid[-nn:nn + 1, -nn:nn + 1].astype(np.float32)
             a = np.exp(-(xx * xx + yy * yy) / 10) * (0.55 + 0.35 * math.sin(5 * ph + ex))
             screen(frame[ey - nn:ey + nn + 1, ex - nn:ex + nn + 1], np.array([1, 0.85, 0.35], np.float32), np.clip(a, 0, 1))
+            self.izin_dinamis[ey - nn:ey + nn + 1, ex - nn:ex + nn + 1] = True
 
 
-    # ================= JUBAH BERKIBAR =================
+    # ================= JUBAH BERKIBAR (per layer) =================
     def _siapkan_jubah(self):
-        a = self.asli
-        x0, y0, x1, y1 = 40, 660, 1070, 950
-        self.j_box = (x0, y0, x1, y1)
-        yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
-        self.j_xx, self.j_yy = xx - x0, yy - y0
-        # (kiri, atas, kanan, bawah) kain, dan titik bahu tempat kain tergantung
-        jubah = [((75, 685, 200, 905), (185, 690)), ((245, 680, 390, 925), (360, 685)),
-                 ((415, 690, 560, 920), (540, 695)), ((580, 710, 700, 885), (690, 715)),
-                 ((670, 685, 850, 905), (835, 690)), ((860, 685, 1020, 920), (1000, 690))]
-        reg = a[y0:y1, x0:x1]
-        r, b = reg[..., 0], reg[..., 2]
-        lum = reg.mean(2)
-        tulang = ((r - b) < 62) & (lum > 160)           # tulang (putih gading) jangan ikut bergerak
-        lindung = np.clip(blur(tulang.astype(np.float32), 2) * 3, 0, 1)
-        self.j_bobot = []
-        for (l, t_, rr, bb), (sx, sy) in jubah:
-            w_, h_ = rr - l, bb - t_
-            dx = np.clip((sx - 12 - xx) / (w_ * 0.75), 0, 1)          # makin ke belakang (kiri)
-            dy = np.clip((yy - sy) / h_, 0, 1)                        # makin ke bawah
-            jauh = np.clip(np.hypot(dx, dy * 1.1), 0, 1.2)
-            kotak = (np.clip((xx - (l - 28)) / 16, 0, 1) * np.clip((rr + 4 - xx) / 16, 0, 1)
-                     * np.clip((yy - t_) / 20, 0, 1) * np.clip((bb + 16 - yy) / 12, 0, 1))
-            w = smooth_arr(jauh / 0.9) * kotak
-            self.j_bobot.append((w, sx, sy))
-        self.j_lindung = 1 - lindung
+        L = self.lap
+        self.j_plate = L["plate"].astype(np.float32)          # latar bersih (sudah di-inpaint)
+        self.j_lubang = L["lubang"]
+        self.j_tulang = L["tulang_depan"]
+        H, W = self.j_lubang.shape
+        self.jubah = []
+        urutan = [3, 0, 1, 2, 4, 5]                            # jubah tengkorak paling belakang dulu
+        for i in urutan:
+            inti = L["jubah"][i].astype(bool)
+            # layer kain ikut membawa garis tepinya (2 px), tanpa tulang di depannya
+            m = (cv2.dilate(inti.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) & self.j_lubang
+            ys, xs = np.nonzero(inti)
+            pad = 18
+            x0, y0 = max(0, xs.min() - pad), max(0, ys.min() - pad)
+            x1, y1 = min(W, xs.max() + pad), min(H, ys.max() + pad)
+            mc = m[y0:y1, x0:x1].astype(np.float32)
+            rgb = self.asli[y0:y1, x0:x1] * mc[..., None]
+            # jangkar = tulang di sekitar + garis bahu (kain tak bergerak di sana)
+            ytop = ys.min()
+            jangkar = self.j_tulang[y0:y1, x0:x1].copy()
+            jangkar[: max(1, ytop - y0 + 10)] = True
+            d = cv2.distanceTransform((~jangkar).astype(np.uint8), cv2.DIST_L2, 5)
+            hh = ys.max() - ytop
+            yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+            w = smooth_arr((d - 3) / 34) * smooth_arr((yy - ytop) / (0.40 * hh))
+            w = blur(w.astype(np.float32), 3)
+            # titik bahu: tepi kanan atas kain
+            atas = ys < ytop + 15
+            bx, by = xs[atas].max() - 6, ytop
+            ds = np.hypot(xx - bx, yy - by)
+            self.jubah.append(dict(box=(x0, y0, x1, y1), rgb=rgb.astype(np.float32), a=mc, w=w.astype(np.float32),
+                                   ds=ds.astype(np.float32), f=1.3 * i, gx=(xx - x0).astype(np.float32), gy=(yy - y0).astype(np.float32)))
+            self.izin_statis[y0:y1, x0:x1] |= w > 0.001
+            diam = np.zeros((H, W), bool)
+            diam[y0:y1, x0:x1] = w < 0.06
+            self.j_diam = (self.j_diam | (diam & m)) if hasattr(self, "j_diam") else (diam & m)
+        self.izin_statis |= self.j_lubang
 
     def gambar_jubah(self, frame, t, angin):
+        lub = self.j_lubang
+        frame[lub] = self.j_plate[lub]                         # 1) latar bersih di balik kain
         if KIBAR_JUBAH <= 0:
+            frame[lub] = self.asli[lub]
             return
-        x0, y0, x1, y1 = self.j_box
         ph = TAU * t / self.D
-        DX = np.zeros(self.j_xx.shape, np.float32)
-        DY = np.zeros_like(DX)
-        xx, yy = self.j_xx + x0, self.j_yy + y0
-        for i, (w, sx, sy) in enumerate(self.j_bobot):
-            d = np.hypot(xx - sx, yy - sy)
-            f = i * 1.7
-            gel = (np.sin(d / 14 - 29 * ph + f) * 0.6 + np.sin(d / 7 - 41 * ph + 2 * f) * 0.25
-                   + np.sin(yy / 11 - 19 * ph + f) * 0.3)
-            A = KIBAR_JUBAH * (0.55 + 0.45 * angin) * w
-            DX += A * (gel - 0.35 * (0.6 + 0.4 * math.sin(2 * ph + f)))   # sedikit terdorong ke belakang
-            DY += A * 0.45 * np.cos(d / 12 - 29 * ph + f * 1.3)
-        DX *= self.j_lindung
-        DY *= self.j_lindung
-        src = self.base[y0:y1, x0:x1]
-        H, W = DX.shape
-        sx = np.clip(self.j_xx - DX, 0, W - 1.001)
-        sy = np.clip(self.j_yy - DY, 0, H - 1.001)
-        xi, yi = sx.astype(np.int32), sy.astype(np.int32)
-        fx, fy = (sx - xi)[..., None], (sy - yi)[..., None]
-        frame[y0:y1, x0:x1] = (src[yi, xi] * (1 - fx) * (1 - fy) + src[yi, xi + 1] * fx * (1 - fy)
-                               + src[yi + 1, xi] * (1 - fx) * fy + src[yi + 1, xi + 1] * fx * fy)
+        A = KIBAR_JUBAH * (0.6 + 0.4 * angin)
+        for j in self.jubah:                                   # 2) tiap kain digerakkan sendiri
+            x0, y0, x1, y1 = j["box"]
+            w, ds, f = j["w"], j["ds"], j["f"]
+            gel = (0.65 * np.sin(ds / 16 - 29 * ph + f) + 0.25 * np.sin(ds / 7 - 43 * ph + 2 * f)
+                   + 0.20 * np.sin(j["gy"] / 10 - 19 * ph + f))
+            dorong = 0.55 * (0.6 + 0.4 * math.sin(2 * ph + f))      # angin ke kiri (belakang)
+            DX = A * w * (gel - dorong)
+            DY = A * w * (0.35 * np.cos(ds / 12 - 29 * ph + 1.3 * f) - 0.15 * angin)
+            mx, my = j["gx"] - DX, j["gy"] - DY
+            rgb = cv2.remap(j["rgb"], mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+            a = cv2.remap(j["a"], mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)[..., None]
+            reg = frame[y0:y1, x0:x1]
+            reg[...] = reg * (1 - a) + rgb
+        tl = self.j_tulang | self.j_diam                       # 3) tulang & kain yang tak bergerak: piksel asli
+        frame[tl] = self.asli[tl]
 
 
 def smooth_arr(u):

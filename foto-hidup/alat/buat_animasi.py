@@ -17,14 +17,18 @@
 #    Pilihan: 60 (tipis) | 130 <- dipakai sekarang | 220 (tebal)
 # 5. Kekuatan angin          -> cari  ANGIN
 #    Pilihan: 0.6 (sepoi) | 1.0 <- dipakai sekarang | 1.6 (kencang)
-# 6. Goyangan ranting (px)   -> cari  GOYANG_RANTING
-#    Pilihan: 0 (mati) | 1.5 (halus) | 2.6 <- dipakai sekarang | 4 (kuat)
+# 6. Pohon: DIAM (sesuai permintaan: hanya elemen yang disebut yang bergerak)
 # 7. Warna daun              -> cari  WARNA_DAUN
 #    Pilihan: tambah/hapus kode warna sesuka hati (hijau zaitun, oker, karat ...)
 #
 # Cara menjalankan (Terminal VS Code, dari folder Azel-Project):
-#   pip install pillow numpy        (sekali saja)
-#   python3 foto-hidup/alat/buat_animasi.py
+#   pip install pillow numpy opencv-python-headless   (sekali saja)
+#   python3 foto-hidup/alat/lapisan.py       (sekali: pisahkan layer)
+#   python3 foto-hidup/alat/buat_animasi.py  (render video penuh)
+# Mode lain (variabel lingkungan):
+#   PRATINJAU=0,100,200  -> simpan frame tertentu jadi PNG saja
+#   KLIP=2.0-5.0         -> render potongan detik 2 s/d 5 ke media/klip.mp4
+#   CEK=1                -> cek piksel: area di luar zona efek harus identik dengan asli
 # Butuh program ffmpeg terpasang. Lama render: +-5 menit.
 # ============================================
 import math, os, random, subprocess, sys
@@ -43,7 +47,8 @@ N = FPS * DETIK
 JUMLAH_DAUN_JATUH = 65    # GANTI: 35 | 65 <- sekarang | 100 | 150
 JUMLAH_DAUN_TANAH = 130   # GANTI: 60 | 130 <- sekarang | 220
 ANGIN = 1.0               # GANTI: 0.6 | 1.0 <- sekarang | 1.6
-GOYANG_RANTING = 2.6      # GANTI: 0 | 1.5 | 2.6 <- sekarang | 4
+CRF_MP4 = "24"            # GANTI: kualitas mp4 -> "21" (bagus, besar) | "24" <- sekarang | "27" (kecil)
+CRF_WEBM = "38"           # GANTI: kualitas webm -> "34" | "38" <- sekarang | "42"
 WARNA_DAUN = [            # GANTI: daftar warna daun (cat air pudar ala gambar)
     (138, 150, 88), (118, 128, 70), (156, 160, 96),   # hijau zaitun
     (196, 160, 74), (178, 140, 60),                   # oker / kuning tua
@@ -155,7 +160,7 @@ def posisi_jatuh(d, t):
         w = tiupan(t)
         x = d["sx"] + (d["tx"] - d["sx"]) * e
         x += math.sin(u * TAU * d["kel"] + d["ph"]) * d["amp"] * (1 - u * 0.7)
-        x += d["naik"] * math.sin(math.pi * u) * w            # didorong angin ke kanan
+        x -= d["naik"] * math.sin(math.pi * u) * w            # didorong angin ke kiri (searah jubah & asap)
         y = d["sy"] + (d["ty"] - d["sy"]) * (u ** 1.25)
         y -= abs(math.cos(u * TAU * d["kel"] + d["ph"])) * 10 * (1 - u)
         sudut = d["a0"] + d["putar"] * u * d["dur"] + 25 * math.sin(u * TAU * d["kel"])
@@ -171,38 +176,47 @@ def posisi_jatuh(d, t):
     return d["tx"], d["ty"], sudut, 1.0, alpha, True, 0.55
 
 
-# ---------- goyangan ranting (warp halus di area kanopi) ----------
-GY, GX = 540, 440
-yy, xx = np.mgrid[0:GY, 0:GX].astype(np.float32)
-# bobot: 0 di batang (kiri bawah), membesar ke ujung ranting
-jarak = np.clip((xx - 25) / 380, 0, 1) * 0.75 + np.clip((420 - yy) / 380, 0, 1) * 0.45
-tepi = np.clip(np.minimum.reduce([xx / 30, yy / 30, (GX - 1 - xx) / 50, (GY - 1 - yy) / 60]), 0, 1)
-BOBOT = (jarak * tepi).astype(np.float32)
-
-
-def warp(arr, t):
+def render_frame(efek, latar_np, gelap, t):
+    """Satu frame: kembalikan (gambar uint8 RGB, cakupan daun bool)."""
+    efek.izin_dinamis[:] = False
+    frame = latar_np.copy()
+    efek.gambar_jubah(frame, t, tiupan(t))
+    efek.gambar_segel(frame, t)
+    efek.gambar_alkimia(frame, t)
+    bersih = frame.copy()
+    efek.gambar_emas(frame, t)
+    efek.gambar_gelap(frame, t, bersih)
+    efek.gambar_kilau(frame, t)
+    lapis = Image.new("RGBA", (W, H), (0, 0, 0, 0))     # layer daun (transparan)
+    lapis.alpha_composite(gelap)
     w = tiupan(t)
-    a = GOYANG_RANTING * w
-    fase = xx / 140 + yy / 210
-    dx = a * BOBOT * (np.sin(TAU * 2 * t / DETIK + fase) * 0.7 + np.sin(TAU * 5 * t / DETIK + fase * 2.3) * 0.3)
-    dy = a * 0.45 * BOBOT * np.sin(TAU * 3 * t / DETIK + fase * 1.7)
-    sx = np.clip(xx - dx, 0, GX - 1.001)
-    sy = np.clip(yy - dy, 0, GY - 1.001)
-    x0, y0 = sx.astype(np.int32), sy.astype(np.int32)
-    fx, fy = (sx - x0)[..., None], (sy - y0)[..., None]
-    p = arr
-    out = (p[y0, x0] * (1 - fx) * (1 - fy) + p[y0, x0 + 1] * fx * (1 - fy)
-           + p[y0 + 1, x0] * (1 - fx) * fy + p[y0 + 1, x0 + 1] * fx * fy)
-    return out
+    for d in TANAH:     # daun di tanah sedikit bergetar saat angin
+        goy = math.sin(TAU * d["k"] * t / DETIK + d["ph"]) * 5 * w
+        tempel(lapis, SPRITE[d["s"]], d["x"], d["y"], d["a"] + goy, d["f"], 1.0, 0.55)
+    terbang = []
+    for d in JATUH:
+        p = posisi_jatuh(d, t)
+        if p[5]:
+            tempel(lapis, SPRITE[d["s"]], *p[:5], p[6])
+        else:
+            terbang.append((d, p))
+    for d, p in terbang:
+        tempel(lapis, SPRITE[d["s"]], *p[:5], p[6])
+    kanvas = Image.fromarray(np.round(frame).clip(0, 255).astype(np.uint8)).convert("RGBA")
+    kanvas.alpha_composite(lapis)
+    return np.asarray(kanvas.convert("RGB")), np.asarray(lapis)[..., 3] > 0
 
 
 def main():
     latar = Image.open(SUMBER).convert("RGB").resize((W, H), Image.LANCZOS)
-    latar_np = np.asarray(latar).astype(np.float32)
+    asli_u8 = np.asarray(latar)
+    latar_np = asli_u8.astype(np.float32)
     efek = Efek(latar_np, DETIK, FPS)
     latar_np = efek.base            # latar dengan simbol-simbol sudah "diangkat"
-    kanopi = latar_np[:GY, :GX].copy()
-    hanya = os.environ.get("PRATINJAU")   # contoh: PRATINJAU=0,100,200 -> simpan PNG saja
+    hanya = os.environ.get("PRATINJAU")
+    klip = os.environ.get("KLIP")
+    cek = os.environ.get("CEK")
+    keluar = os.environ.get("PRATINJAU_DIR", MEDIA)
 
     # bayangan lembut di bawah tumpukan daun
     bayang = Image.new("L", (W, H), 0)
@@ -213,51 +227,47 @@ def main():
     gelap = Image.new("RGBA", (W, H), (70, 45, 20, 0))
     gelap.putalpha(bayang)
 
-    ff = None if hanya else subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
-                           "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "slow",
-                           "-crf", "21", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
-                           os.path.join(MEDIA, "latar.mp4")], stdin=subprocess.PIPE)
-    daftar = [int(x) for x in hanya.split(",")] if hanya else range(N)
+    if hanya:
+        daftar = [int(x) for x in hanya.split(",")]
+    elif klip:
+        a, b = [float(x) for x in klip.split("-")]
+        daftar = range(int(a * FPS), int(b * FPS))
+    else:
+        daftar = range(N)
+    tujuan = os.path.join(keluar, "klip.mp4") if klip else os.path.join(MEDIA, "latar.mp4")
+    ff = None if hanya else subprocess.Popen(
+        ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
+         "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "slow", "-crf", CRF_MP4, "-pix_fmt", "yuv420p",
+         "-movflags", "+faststart", tujuan], stdin=subprocess.PIPE)
+    terburuk = 0
     for f in daftar:
         t = f / FPS
-        frame = latar_np.copy()
-        frame[:GY, :GX] = warp(kanopi, t)
-        efek.gambar_jubah(frame, t, tiupan(t))
-        efek.gambar_segel(frame, t)
-        efek.gambar_alkimia(frame, t)
-        bersih = frame.copy()
-        efek.gambar_emas(frame, t)
-        efek.gambar_gelap(frame, t, bersih)
-        efek.gambar_kilau(frame, t)
-        kanvas = Image.fromarray(frame.clip(0, 255).astype(np.uint8)).convert("RGBA")
-        kanvas.alpha_composite(gelap)
-        w = tiupan(t)
-        for d in TANAH:     # daun di tanah sedikit bergetar saat angin
-            goy = math.sin(TAU * d["k"] * t / DETIK + d["ph"]) * 5 * w
-            tempel(kanvas, SPRITE[d["s"]], d["x"], d["y"], d["a"] + goy, d["f"], 1.0, 0.55)
-        terbang = []
-        for d in JATUH:
-            p = posisi_jatuh(d, t)
-            if p[5]:
-                tempel(kanvas, SPRITE[d["s"]], *p[:5], p[6])
-            else:
-                terbang.append((d, p))
-        for d, p in terbang:
-            tempel(kanvas, SPRITE[d["s"]], *p[:5], p[6])
+        img, daun = render_frame(efek, latar_np, gelap, t)
+        if cek:
+            izin = efek.izin_statis | efek.izin_dinamis | daun
+            beda = np.abs(img.astype(int) - asli_u8).max(2)
+            luar = beda[~izin]
+            terburuk = max(terburuk, int(luar.max()) if luar.size else 0)
+            print(f"frame {f}: piksel berubah di luar zona = {int((luar > 0).sum())}, beda maks = {int(luar.max())}")
         if hanya:
-            kanvas.convert("RGB").save(os.path.join(os.environ.get("PRATINJAU_DIR", MEDIA), f"pratinjau-{f}.png"))
+            Image.fromarray(img).save(os.path.join(keluar, f"pratinjau-{f}.png"))
             continue
-        ff.stdin.write(kanvas.convert("RGB").tobytes())
-        if f == 0:
-            kanvas.convert("RGB").save(os.path.join(MEDIA, "latar-poster.jpg"), quality=88)
+        ff.stdin.write(img.tobytes())
+        if f == 0 and not klip:
+            Image.fromarray(img).save(os.path.join(MEDIA, "latar-poster.jpg"), quality=88)
         if f % 48 == 0:
             print(f"frame {f}/{N}", flush=True)
+    if cek:
+        print("HASIL CEK:", "LULUS (di luar zona efek identik 100%)" if terburuk == 0 else f"GAGAL, beda maks {terburuk}")
     if hanya:
         return
     ff.stdin.close()
     ff.wait()
+    if klip:
+        print("klip ->", tujuan)
+        return
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", os.path.join(MEDIA, "latar.mp4"),
-                    "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "36", "-row-mt", "1", "-an",
+                    "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", CRF_WEBM, "-row-mt", "1", "-an",
                     os.path.join(MEDIA, "latar.webm")], check=True)
     print("selesai ->", os.path.abspath(MEDIA))
 
