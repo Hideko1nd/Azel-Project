@@ -5,7 +5,7 @@ File ini: website kosong yang isinya hanya satu "gambar hidup" layar penuh.
 Rombongan tengkorak pemikul Peti Emas (dari gambar asli "De Arca Aurea")
 berjalan di tempat ala game 2D (potongan badan + kaki IK + jubah berkibar),
 sementara dunia di belakangnya terus bergeser dan berganti:
-padang → hutan → pesta iblis → tepi sungai → pemakaman → gurun → pegunungan → ...
+padang → taman Eden → hutan → pesta iblis → tepi sungai → pemakaman → gurun → pegunungan → ...
 Pohon, rumput, tanaman & arsiran tanah DIPOTONG DARI GAMBAR ASLI (gayanya sama),
 pohon diberi variasi warna daun + versi kering. Di beberapa tempat ada
 rombongan iblis (iblis asli) yang menari & main kecapi, seruling, rebana, tanduk.
@@ -19,7 +19,7 @@ Cari "GANTI:" (Ctrl+F) untuk melompat ke tiap bagian yang bisa diubah.
 3. Lama tiap daerah       → cari  PANJANG_BIOMA
    Pilihan: 3000 (±25 dtk) | 5000 ← sekarang (±40 dtk) | 9000 (±70 dtk)
 4. Urutan daerah          → cari  URUTAN_BIOMA
-   Isi bebas dari: 'padang' 'hutan' 'pesta' 'sungai' 'makam' 'gurun' 'gunung'
+   Isi bebas dari: 'padang' 'eden' 'hutan' 'pesta' 'sungai' 'makam' 'gurun' 'gunung'
 5. Kekuatan warna dunia   → cari  KEKUATAN_DUNIA
    Pilihan: 0.7 pudar | 0.9 ← sekarang | 1 penuh
 6. Kibaran jubah          → cari  ANGIN_JUBAH
@@ -30,8 +30,10 @@ Cari "GANTI:" (Ctrl+F) untuk melompat ke tiap bagian yang bisa diubah.
    Pilihan: 620 ← rombongan tetap kelihatan | 960 tengah gambar
 10. Resolusi maksimum     → cari  RESOLUSI_MAKS
    Pilihan: 1600 (HP lemah) | 2560 ← sekarang | 3840 (layar 4K)
-11. Warna daun per daerah → cari  VARIAN_BIOMA
-   Pilihan: 'hijau' 'hijautua' 'kuning' 'jingga' 'merah' 'biru' 'kering'
+11. Jenis & warna pohon   → cari  JENIS_POHON
+   Jenis: 'lebat' | 'bunga' | 'jarang' | 'kering'
+   Warna: 'hijau' 'hijautua' 'kuning' 'jingga' 'merah' 'putih' 'pink'
+13. Adegan taman Eden     → cari  adeganEden   (buka index.html?eden untuk langsung ke adegannya)
 12. Alat musik iblis      → cari  const ALAT
    Pilihan: 'kecapi' 'seruling' 'rebana' 'tanduk' (hapus yang tidak mau)
 
@@ -63,7 +65,7 @@ const CFG = {
   ANGKAT_KAKI: 20,         // GANTI: tinggi angkat kaki → 12 | 20 ← sekarang | 28
   GOYANG_BADAN: 3,         // GANTI: naik-turun badan → 0 | 3 ← sekarang | 5
   PANJANG_BIOMA: 5000,     // GANTI: panjang tiap daerah (px jalan) → 3000 | 5000 ← sekarang | 9000
-  URUTAN_BIOMA: ['padang', 'hutan', 'pesta', 'sungai', 'makam', 'gurun', 'gunung'], // GANTI: urutan daerah
+  URUTAN_BIOMA: ['padang', 'eden', 'hutan', 'pesta', 'sungai', 'makam', 'gurun', 'gunung'], // GANTI: urutan daerah
   KEKUATAN_DUNIA: 0.9,     // GANTI: kekuatan warna pemandangan → 0.7 | 0.9 ← sekarang | 1
   ANGIN_JUBAH: 1,          // GANTI: kibaran jubah → 0 | 1 ← sekarang | 1.6
   ASAP_IBLIS: 1,           // GANTI: asap iblis → 0 | 1 ← sekarang | 2
@@ -113,6 +115,7 @@ const W = {                                   // GANTI: palet cat air (r,g,b)
 };
 const DATA = {                                // ciri tiap daerah
   padang: { bukit: 85,  rumput: [170, 176, 100], tanah: [198, 168, 114], tepiDepan: [168, 174, 98] },
+  eden:   { bukit: 55,  rumput: [150, 174, 96],  tanah: [192, 166, 112], tepiDepan: [146, 170, 92] },
   hutan:  { bukit: 70,  rumput: [124, 140, 80],  tanah: [160, 128, 86],  tepiDepan: [120, 136, 78] },
   pesta:  { bukit: 45,  rumput: [164, 170, 104], tanah: [186, 166, 134], tepiDepan: [160, 166, 102] },
   sungai: { bukit: 35,  rumput: [146, 166, 104], tanah: [176, 150, 104], tepiDepan: [128, 160, 172] },
@@ -328,25 +331,144 @@ function awan(c, x, y, s, R) {
 
 
 /* ======================= POHON & TANAMAN ASLI (dipotong dari gambar asli) ======================= */
-const VARIAN_BIOMA = {                       // GANTI: warna daun pohon per daerah (hijau|hijautua|kuning|jingga|merah|biru|kering)
-  padang: ['hijau', 'hijau', 'kuning', 'hijautua'],
-  hutan:  ['hijautua', 'hijau', 'hijautua', 'jingga', 'kuning'],
-  pesta:  ['merah', 'jingga', 'hijau', 'kering'],
-  sungai: ['biru', 'hijau', 'hijautua'],
-  makam:  ['kering', 'kering', 'merah', 'kering'],
-  gurun:  ['kering'],
-  gunung: ['hijautua', 'kering', 'kuning'],
+const JENIS_POHON = {                        // GANTI: jenis & warna pohon tiap daerah  [jenis, warna]
+  // jenis: 'lebat' (tajuk penuh) | 'bunga' (berbunga) | 'jarang' (daun sedikit) | 'kering' (ranting saja)
+  // warna: 'hijau' 'hijautua' 'kuning' 'jingga' 'merah' 'putih' 'pink'
+  padang: [['lebat', 'hijau'], ['lebat', 'hijautua'], ['jarang', 'hijau'], ['bunga', 'putih'], ['lebat', 'kuning']],
+  eden:   [['bunga', 'pink'], ['bunga', 'putih'], ['lebat', 'hijautua'], ['bunga', 'pink'], ['lebat', 'hijau']],
+  hutan:  [['lebat', 'hijautua'], ['lebat', 'hijau'], ['lebat', 'jingga'], ['lebat', 'hijautua'], ['jarang', 'kuning']],
+  pesta:  [['lebat', 'merah'], ['kering'], ['jarang', 'jingga'], ['bunga', 'pink']],
+  sungai: [['lebat', 'hijau'], ['bunga', 'pink'], ['bunga', 'putih'], ['jarang', 'hijau']],
+  makam:  [['kering'], ['kering'], ['jarang', 'merah'], ['bunga', 'putih']],
+  gurun:  [['kering'], ['kering'], ['jarang', 'kuning']],
+  gunung: [['lebat', 'hijautua'], ['kering'], ['bunga', 'putih'], ['lebat', 'hijautua']],
 };
-function pohonAsli(c, x, y, h, varian, balik) {
-  const P = RIG.pohon, k = h / P.h;
+const WARNA_TAJUK = { hijau: [168, 168, 92], hijautua: [104, 124, 64], kuning: [214, 184, 84], jingga: [216, 142, 72],
+  merah: [178, 74, 58], coklat: [146, 104, 62], putih: [244, 240, 232], pink: [238, 176, 192] };
+const pilihPohon = (b, r) => { const v = JENIS_POHON[b] || JENIS_POHON.padang; return v[Math.floor(r * v.length) % v.length]; };
+function tangkai(c, warna, idx, x, y, s, rot, balik) {      // satu rumpun daun asli
+  const B = RIG.daun.bingkai[idx], im = IMG['daun_' + warna];
   c.save(); c.globalCompositeOperation = 'source-over';
-  c.translate(x, y); if (balik) c.scale(-1, 1);
-  c.drawImage(IMG['pohon_' + varian], -P.batang_x * k, -h, P.w * k, h);
-  c.restore(); c.globalCompositeOperation = 'multiply';
+  c.translate(x, y); c.rotate(rot); if (balik) c.scale(-1, 1);
+  c.drawImage(im, B.x, B.y, B.w, B.h, -B.w * s / 2, -B.h * s / 2, B.w * s, B.h * s);
+  c.restore();
+}
+const gauss = R => (R() + R() + R() - 1.5) / 1.5;
+function pohonBaru(c, x, y, h, jenis, warna, R, tumpuk = false) {
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  const tw = h * 0.05, th = h * (jenis === 'kering' ? 0.42 : 0.36), cond = (R() - 0.5) * 0.25;
+  const tx = x + cond * th, ty = y - th;
+  // dahan bercabang
+  const ujung = [], kering = jenis === 'kering', dalam = kering ? 5 : jenis === 'bunga' ? 4 : 3;
+  const dahan = (x0, y0, ang, len, w, d) => {
+    const w1 = w * (kering ? 0.56 : 0.6), bend = gauss(R) * 0.7;
+    const x1 = x0 + Math.cos(ang) * len, y1 = y0 + Math.sin(ang) * len;
+    const nx = -Math.sin(ang), ny = Math.cos(ang);
+    const mx = (x0 + x1) / 2 + nx * len * bend * 0.22, my = (y0 + y1) / 2 + ny * len * bend * 0.22;
+    const p = new Path2D();
+    p.moveTo(x0 + nx * w, y0 + ny * w); p.quadraticCurveTo(mx + nx * (w + w1) / 2, my + ny * (w + w1) / 2, x1 + nx * w1, y1 + ny * w1);
+    p.lineTo(x1 - nx * w1, y1 - ny * w1); p.quadraticCurveTo(mx - nx * (w + w1) / 2, my - ny * (w + w1) / 2, x0 - nx * w, y0 - ny * w);
+    p.closePath();
+    tutupi(c, p); cat(c, p, W.batang, 0.5); gores(c, p, Math.max(0.5, Math.min(1.2, w * 0.3)), 0.85);
+    ujung.push([mx, my, d + 1]);
+    if (d <= 0) {
+      ujung.push([x1, y1, 0]);
+      pena(c, Math.max(0.5, w1 * 0.8), 0.8); c.beginPath();          // ranting kecil di ujung
+      for (let k = 0; k < (kering ? 3 : 2); k++) {
+        const a2 = ang + gauss(R) * 0.9, l2 = len * (0.35 + R() * 0.35);
+        c.moveTo(x1, y1); c.quadraticCurveTo(x1 + Math.cos(a2) * l2 * 0.5 + gauss(R) * 3, y1 + Math.sin(a2) * l2 * 0.5 + gauss(R) * 3,
+          x1 + Math.cos(a2) * l2, y1 + Math.sin(a2) * l2);
+      }
+      c.stroke(); return;
+    }
+    const keAtas = (ang + Math.PI / 2) * 0.15;
+    if (kering && R() < 0.22) { dahan(x1, y1, ang + gauss(R) * 0.5 - keAtas, len * (0.75 + R() * 0.15), w1, d - 1); return; }   // bengkok tanpa cabang
+    const n = 2 + (R() < 0.3 ? 1 : 0), sebar = 0.45 + R() * 0.45, miring = gauss(R) * 0.3;
+    for (let k = 0; k < n; k++)
+      dahan(x1, y1, ang + (k - (n - 1) / 2) * sebar + miring + gauss(R) * 0.25 - keAtas, len * (0.6 + R() * 0.25), w1 * (0.8 + R() * 0.3), d - 1);
+  };
+  const nU = 2 + (R() < 0.5 ? 1 : 0);
+  for (let k = 0; k < nU; k++) dahan(tx, ty + tw * 1.6, -Math.PI / 2 + (k - (nU - 1) / 2) * 0.8 + (R() - 0.5) * 0.3, h * 0.21, tw * 0.85, dalam - 1);
+  // batang berkeriput + akar
+  const kiri = [], kanan = [];
+  for (let k = 0; k <= 7; k++) {
+    const u = k / 7, w = tw * (1 - 0.4 * u) + (u < 0.18 ? tw * (0.18 - u) * 5 : 0);
+    const cx = lerp(x, tx, u) + Math.sin(u * 5 + h) * tw * 0.35, cy = lerp(y, ty, u);
+    kiri.push([cx - w * (0.9 + R() * 0.2), cy]); kanan.push([cx + w * (0.9 + R() * 0.2), cy]);
+  }
+  const btg = jalur(kiri.concat(kanan.reverse()), R, 0.6, true);
+  tutupi(c, btg); cat(c, btg, W.batang, 0.5);
+  c.save(); c.clip(btg); pena(c, Math.max(0.5, h / 700), 0.55); c.beginPath();
+  for (let k = 0; k < 7; k++) {
+    const fx = (R() - 0.5) * 1.7;
+    c.moveTo(x + fx * tw * 1.3, y + 2);
+    for (let u = 0.12; u <= 1.01; u += 0.12) c.lineTo(lerp(x, tx, u) + fx * tw * (1 - 0.4 * u) + (R() - 0.5) * tw * 0.25, lerp(y, ty, u));
+  }
+  c.stroke(); c.restore();
+  const sisi = new Path2D(); sisi.rect(lerp(x, tx, 0.5), ty - 5, tw * 3, th + 10);
+  arsir(c, btg, x - tw * 2, ty, x + tw * 2, y, Math.max(1.6, h / 220), 1.45, R, 0.4, 0.6, sisi);
+  if (R() < 0.6 && h > 150) {                                   // mata kayu
+    const ky = lerp(y, ty, 0.45 + R() * 0.3), kx = lerp(x, tx, 0.5) + (R() - 0.5) * tw * 0.6;
+    const p = new Path2D(); p.ellipse(kx, ky, tw * 0.28, tw * 0.45, 0, 0, TAU);
+    c.fillStyle = rgba(TINTA, 0.45); c.fill(p); gores(c, p, 0.9);
+  }
+  gores(c, btg, Math.max(0.8, h / 320));
+  pena(c, Math.max(0.8, h / 400), 0.8); c.beginPath();
+  c.moveTo(x - tw, y - 2); c.quadraticCurveTo(x - tw * 2, y, x - tw * 3.2, y + 3);
+  c.moveTo(x + tw, y - 2); c.quadraticCurveTo(x + tw * 2, y + 1, x + tw * 3.4, y + 4); c.stroke();
+  // tajuk dari rumpun daun asli
+  let bx0 = 1e9, bx1 = -1e9, by0 = 1e9, by1 = -1e9;
+  for (const [ux, uy] of ujung) { bx0 = Math.min(bx0, ux); bx1 = Math.max(bx1, ux); by0 = Math.min(by0, uy); by1 = Math.max(by1, uy); }
+  const tajuk = { cx: (bx0 + bx1) / 2, cy: (by0 + by1) / 2, rx: (bx1 - bx0) / 2 + h * 0.05, ry: (by1 - by0) / 2 + h * 0.05 };
+  const s0 = clamp(h / 420, 0.12, 1.3) * 0.62, nb = RIG.daun.bingkai.length;
+  if (jenis !== 'kering') {
+    const jumlah = Math.round((jenis === 'lebat' ? 190 : jenis === 'bunga' ? 140 : 50) * clamp(h / 420, 0.3, 1.4));
+    if (jenis === 'lebat') {
+      const tj = gumpal(tajuk.cx, tajuk.cy, tajuk.rx, tajuk.ry, R, 14, 0.3);
+      tutupi(c, tj); cat(c, tj, WARNA_TAJUK[warna], 0.42);
+      arsir(c, tj, tajuk.cx - tajuk.rx, tajuk.cy - tajuk.ry, tajuk.cx + tajuk.rx, tajuk.cy + tajuk.ry, Math.max(1.8, h / 180), 0.75, R, 0.3, 0.6,
+        bayangan(tajuk.cx, tajuk.cy, Math.max(tajuk.rx, tajuk.ry)));
+      gores(c, tj, Math.max(0.6, h / 500), 0.55);
+    }
+    for (let k = 0; k < jumlah; k++) {
+      let px, py;
+      if (jenis === 'lebat' && R() < 0.5) {
+        const a = R() * TAU, r = Math.sqrt(R());
+        px = tajuk.cx + Math.cos(a) * tajuk.rx * r * 0.95; py = tajuk.cy + Math.sin(a) * tajuk.ry * r * 0.95;
+      } else {
+        let u = ujung[Math.floor(R() * ujung.length)];
+        if (u[2] > 1 && R() < 0.7) u = ujung[Math.floor(R() * ujung.length)];
+        px = u[0] + gauss(R) * h * 0.05; py = u[1] + gauss(R) * h * 0.045;
+      }
+      tangkai(c, warna, Math.floor(R() * nb), px, py, s0 * (0.75 + R() * 0.5), (R() - 0.5) * 1.6, R() < 0.5);
+    }
+  }
+  if (tumpuk) {                                                // daun gugur bertumpuk di bawah pohon
+    const wt = jenis === 'kering' ? 'coklat' : warna, n = Math.round(45 * clamp(h / 420, 0.4, 1.4));
+    for (let k = 0; k < n; k++) {
+      const a = gauss(R), px = x + a * tajuk.rx * 0.9 - tajuk.rx * 0.15, py = y + 2 - (1 - Math.abs(a)) * 7 * s0 + R() * 4;
+      tangkai(c, wt, Math.floor(R() * nb), px, py, s0 * (0.35 + R() * 0.2), R() * TAU, R() < 0.5);
+    }
+  }
+  return tajuk;
 }
 function pohonBioma(c, x, y, h, b, R) {
-  const v = VARIAN_BIOMA[b] || ['hijau'];
-  pohonAsli(c, x, y, h, v[Math.floor(R() * v.length)], R() < 0.5);
+  const [jenis, warna] = pilihPohon(b, R());
+  return pohonBaru(c, x, y, h, jenis, warna, R, false);
+}
+function daunGugur(x, y, h, warna, seed) {   // daun lepas dari tajuk, tertiup angin ke belakang, lalu jatuh
+  const nb = RIG.daun.bingkai.length, s = clamp(h / 420, 0.12, 1.3) * 0.62 * 0.42, N = 7;
+  return (c, t) => {
+    for (let k = 0; k < N; k++) {
+      const per = 6 + (hash(seed, k) % 400) / 100, f = t / per + k / N, siklus = Math.floor(f), u = f - siklus;
+      const R = acak(hash(seed + siklus * 31, k));
+      const sx = x + (R() - 0.4) * h * 0.55, sy = y - h * (0.5 + R() * 0.28), gy = y - 2 - R() * 6;
+      const px = sx - u * per * (18 + R() * 14) + Math.sin(u * 9 + k) * 12 * s / 0.2, py = lerp(sy, gy, Math.pow(u, 1.15));
+      c.globalAlpha = u > 0.92 ? (1 - u) / 0.08 : 1;
+      tangkai(c, warna, Math.floor(R() * nb), px, py, s, u * 7 + k, R() < 0.5);
+    }
+    c.globalAlpha = 1;
+  };
 }
 function floraAsli(c, x, y, s, R) {
   const f = RIG.flora[Math.floor(R() * RIG.flora.length)], w = f.w * s, h = f.h * s;
@@ -463,6 +585,170 @@ function kelompokIblis(x, y, s, seed) {        // satu rombongan iblis: beberapa
   return (c, t) => { for (const m of anggota) gambarIblisPenari(c, x + m.dx, y + m.dy, s, t, m); };
 }
 
+/* ======================= TAMAN EDEN: POHON TERLARANG, ULAR & HAWA ======================= */
+function kurva(pts, tutup = true) {          // garis halus (Catmull-Rom) melewati titik-titik
+  const p = new Path2D(), n = pts.length, ambil = i => pts[tutup ? mod(i, n) : clamp(i, 0, n - 1)];
+  p.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 0; i < (tutup ? n : n - 1); i++) {
+    const p0 = ambil(i - 1), p1 = ambil(i), p2 = ambil(i + 1), p3 = ambil(i + 2);
+    p.bezierCurveTo(p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6, p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6, p2[0], p2[1]);
+  }
+  if (tutup) p.closePath();
+  return p;
+}
+function apel(c, x, y, r, R, besar = false) {
+  const p = new Path2D(); p.arc(x, y, r, 0, TAU);
+  tutupi(c, p); cat(c, p, [196, 52, 38], besar ? 0.9 : 0.8);
+  const sisi = new Path2D(); sisi.arc(x + r * 0.5, y + r * 0.45, r * 0.9, 0, TAU);
+  arsir(c, p, x - r, y - r, x + r, y + r, Math.max(1.2, r / 4), 0.8, R, 0.35, 0.5, sisi);
+  gores(c, p, besar ? 1.2 : 0.8);
+  c.save(); c.globalCompositeOperation = 'source-over'; c.strokeStyle = 'rgba(255,240,220,0.85)'; c.lineWidth = Math.max(0.8, r / 5);
+  c.beginPath(); c.arc(x - r * 0.15, y - r * 0.1, r * 0.55, Math.PI * 1.1, Math.PI * 1.45); c.stroke(); c.restore();
+  pena(c, Math.max(0.7, r / 7), 0.9); c.beginPath(); c.moveTo(x, y - r * 0.8); c.quadraticCurveTo(x + r * 0.1, y - r * 1.3, x + r * 0.3, y - r * 1.5); c.stroke();
+}
+function pohonTerlarang(c, X, y, h, F, R) {
+  const tj = pohonBaru(c, X, y, h, 'lebat', 'hijautua', R, true);
+  // dahan menuju buah terlarang
+  const ty = y - h * 0.36, p = new Path2D();
+  p.moveTo(X + 6, ty + 4); p.quadraticCurveTo(F.x - h * 0.15, F.y - F.r * 4.5, F.x + 2, F.y - F.r * 2.2);
+  p.lineTo(F.x - 1, F.y - F.r * 1.6); p.quadraticCurveTo(F.x - h * 0.16, F.y - F.r * 3.4, X - 4, ty + 14); p.closePath();
+  tutupi(c, p); cat(c, p, W.batang, 0.55); gores(c, p, 1);
+  for (let k = 0; k < 8; k++) tangkai(c, 'hijautua', Math.floor(R() * RIG.daun.bingkai.length),
+    lerp(X + 20, F.x, R()), lerp(ty - 10, F.y - F.r * 3, R()) + gauss(R) * 10, 0.6, (R() - 0.5) * 1.6, R() < 0.5);
+  for (let k = 0; k < 34; k++) {                                // buah-buah merah di tajuk
+    const a = R() * TAU, r = Math.sqrt(R());
+    apel(c, tj.cx + Math.cos(a) * tj.rx * r * 0.85, tj.cy + Math.sin(a) * tj.ry * r * 0.85, h * 0.014, R);
+  }
+}
+function ular(c, F, t) {                       // ular melilit buah terlarang (bergerak)
+  const r = F.r, pts = [], goyang = Math.sin(t * 1.3) * 4, angguk = Math.sin(t * 2.1) * 2.5;
+  // ekor di dahan → lilitan → leher → kepala ke arah Hawa
+  for (let k = 0; k <= 10; k++) { const u = k / 10; pts.push([lerp(F.x - 80, F.x - 3, u), lerp(F.y - r * 3.6, F.y - r * 2.1, u) - Math.sin(u * Math.PI) * 6, 1, (1.2 + u * 2.6) * r / 12]); }
+  const putaran = 2.2, geser = t * 0.25;
+  for (let k = 1; k <= 44; k++) {
+    const u = k / 44, th = Math.PI / 2 + u * putaran * TAU + Math.sin(geser) * 0.2;
+    pts.push([F.x + Math.cos(th) * r * 1.35, F.y - r * 1.5 + u * r * 2.7 + Math.sin(th) * r * 0.35, Math.sin(th), (3.8 + Math.sin(u * Math.PI) * 1.6) * r / 12]);
+  }
+  const e = pts[pts.length - 1], hx = F.x + r * 2.6 + goyang, hy = F.y + r * 1.0 + angguk;
+  for (let k = 1; k <= 10; k++) { const u = k / 10; pts.push([lerp(e[0], hx, u) + Math.sin(u * Math.PI) * 5, lerp(e[1], hy, u) + Math.sin(u * Math.PI) * 7, 1, (4 - u * 1.2) * r / 12]); }
+  const ruas = (dari, sampai, depan) => {
+    for (let i = dari; i < sampai; i++) {
+      const a = pts[i], b = pts[i + 1], dalam = (a[2] + b[2]) / 2;
+      if ((dalam >= 0) !== depan) continue;
+      c.lineCap = 'round';
+      c.strokeStyle = rgba(TINTA, 0.95); c.lineWidth = a[3] + 1.6;
+      c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+      c.strokeStyle = depan ? 'rgb(122,140,64)' : 'rgb(88,100,50)'; c.lineWidth = a[3];
+      c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+      if (depan && i % 3 === 0) { c.strokeStyle = 'rgba(60,70,30,0.8)'; c.lineWidth = 0.6;
+        c.beginPath(); c.arc((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, a[3] * 0.3, 0, Math.PI); c.stroke(); }
+    }
+  };
+  c.save(); c.globalCompositeOperation = 'source-over';
+  ruas(0, pts.length - 1, false);
+  c.restore();
+  apel(c, F.x, F.y, F.r, acak(77), true);                      // buah terlarang
+  c.save(); c.globalCompositeOperation = 'source-over';
+  ruas(0, pts.length - 1, true);
+  // kepala + lidah bercabang
+  const p1 = pts[pts.length - 2], ang = Math.atan2(hy - p1[1], hx - p1[0]);
+  c.translate(hx, hy); c.rotate(ang);
+  c.scale(r / 12, r / 12); const kp = new Path2D(); kp.ellipse(2, 0, 7, 4.2, 0, 0, TAU);
+  c.fillStyle = 'rgb(122,140,64)'; c.fill(kp); c.strokeStyle = rgba(TINTA, 0.95); c.lineWidth = 1.1; c.stroke(kp);
+  c.fillStyle = 'rgb(30,20,10)'; c.beginPath(); c.arc(4, -1.6, 1.1, 0, TAU); c.fill();
+  if (frac(t * 0.9) < 0.3) {
+    const j = 6 + Math.sin(t * 40) * 2; c.strokeStyle = 'rgb(170,40,40)'; c.lineWidth = 0.9;
+    c.beginPath(); c.moveTo(9, 0.5); c.lineTo(9 + j, 0.5); c.lineTo(12 + j, -1.5); c.moveTo(9 + j, 0.5); c.lineTo(12 + j, 2.5); c.stroke();
+  }
+  c.restore();
+}
+function hawa(c, x, y, H, t) {               // Hawa (figur manusia telanjang, gaya ukiran klasik), menghadap kiri
+  const U = H / 100, R = acak(4242), nafas = Math.sin(t * 1.6) * 0.25, raih = Math.sin(t * 0.7) * 0.07;
+  const P = pts => pts.map(([a, b]) => [x + a * U, y + b * U]);
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  const KULIT = [234, 198, 162], RAMBUT = [118, 78, 44];
+  const tabung = (titik, lebar) => {                           // lengan
+    const kiri = [], kanan = [];
+    for (let i = 0; i < titik.length; i++) {
+      const a = titik[Math.max(0, i - 1)], b = titik[Math.min(titik.length - 1, i + 1)];
+      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), nx = -Math.sin(ang), ny = Math.cos(ang), w = lebar[i] * U;
+      kiri.push([titik[i][0] + nx * w, titik[i][1] + ny * w]); kanan.push([titik[i][0] - nx * w, titik[i][1] - ny * w]);
+    }
+    return kurva(kiri.concat(kanan.reverse()));
+  };
+  const kulit = (p, arsirKanan = true) => {
+    tutupi(c, p); cat(c, p, KULIT, 0.6);
+    if (arsirKanan) { const sisi = new Path2D(); sisi.rect(x + 1.5 * U, y - 100 * U, 12 * U, 100 * U);
+      arsir(c, p, x - 12 * U, y - 100 * U, x + 12 * U, y, Math.max(1.4, U * 0.8), 1.15, R, 0.3, 0.5, sisi); }
+    gores(c, p, Math.max(0.8, U * 0.45), 0.9);
+  };
+  // lengan belakang (jauh), menggantung
+  kulit(tabung(P([[5.5, -79], [8.6, -65], [9.4, -53], [9.2, -48]]), [2.2, 1.8, 1.4, 1.5]));
+  // rambut belakang (panjang sampai pinggang)
+  const ay = t * 1.3;
+  const rambutBlk = kurva(P([[-4.8, -95.6], [-1.6, -98.8], [3, -98.4], [7.4, -94], [8.4, -86], [9 + Math.sin(ay) * 0.4, -76],
+    [10.6 + Math.sin(ay + 1) * 0.7, -66], [9.8 + Math.sin(ay + 2) * 0.9, -57], [7.6, -54.5], [6.6, -60], [7.4, -70], [6.2, -80], [4, -86], [1.8, -90], [-2.4, -93.8]]));
+  tutupi(c, rambutBlk); cat(c, rambutBlk, RAMBUT, 0.7); gores(c, rambutBlk, Math.max(0.8, U * 0.45));
+  // badan + kaki (siluet)
+  const badan = kurva(P([[-2.8, -84.5], [-4.2, -80.5], [-8 - nafas, -75.5], [-8.8 - nafas, -72], [-6.2, -68.2], [-3.4, -63],
+    [-5.4, -56.5], [-6.6, -50], [-7, -43], [-6.4, -33], [-5.4, -26.5], [-5.6, -21], [-4.6, -12], [-3.6, -4], [-9, -1], [-8.2, 0.4],
+    [-2.4, 0.3], [-1.6, -5], [-0.2, -14], [-1.4, -25], [-0.4, -33], [1.2, -39.5], [3, -31], [5.2, -24], [8.2, -13], [10.8, -4],
+    [8, -0.8], [8.8, 0.4], [14, 0.2], [14.2, -4], [13.4, -13], [11.4, -25], [11.8, -35], [12.2, -44], [10.6, -51], [5.6, -58],
+    [5.2, -64], [7.2, -71], [7.4, -77], [5.6, -81], [3.6, -84.6]]));
+  kulit(badan);
+  // garis lekuk tubuh (lutut, perut)
+  pena(c, Math.max(0.5, U * 0.3), 0.6); c.beginPath();
+  for (const [a, b, d, e] of [[-4.8, -28.5, -3.4, -26], [2.4, -60, 4, -57], [6.4, -26.5, 7.6, -24], [-5, -52, -3.6, -50.5]]) { c.moveTo(x + a * U, y + b * U); c.lineTo(x + d * U, y + e * U); }
+  c.stroke();
+  // kepala (profil)
+  const kepala = kurva(P([[-4.4, -86.2], [-5.3, -87.6], [-5.7, -88.6], [-5.5, -89.6], [-6.6, -90.6], [-5.6, -92.4], [-5.6, -93.3],
+    [-5, -95.6], [-1.6, -97.8], [2.4, -97.4], [5.6, -93.6], [5.4, -89.4], [3.4, -86.4], [0.4, -86.4]]));
+  kulit(kepala, false);
+  pena(c, Math.max(0.6, U * 0.3), 0.9); c.beginPath(); c.moveTo(x - 4 * U, y - 92 * U); c.lineTo(x - 2.8 * U, y - 92.3 * U); c.stroke();
+  // rambut atas kepala
+  const rambutAtas = kurva(P([[-5, -95.2], [-2, -98.9], [3, -98.6], [6.6, -95], [6.4, -90], [3.6, -88.6], [1.2, -91.2], [-1.8, -94.8]]));
+  tutupi(c, rambutAtas); cat(c, rambutAtas, RAMBUT, 0.7); gores(c, rambutAtas, Math.max(0.7, U * 0.4));
+  // seuntai rambut menutupi dada
+  const rambutDpn = kurva(P([[1.4, -89.5], [-1.6, -84], [-6.6, -79], [-9.8 - nafas, -71], [-7.6 + Math.sin(ay + 0.5) * 0.4, -64.4],
+    [-5.2, -69.5], [-4.6, -76], [-0.2, -82.5], [2.6, -88]]));
+  tutupi(c, rambutDpn); cat(c, rambutDpn, RAMBUT, 0.72); gores(c, rambutDpn, Math.max(0.7, U * 0.4));
+  pena(c, Math.max(0.4, U * 0.22), 0.55); c.beginPath();
+  for (let k = 0; k < 6; k++) {
+    const o = k * 0.9; c.moveTo(x + (5 + o * 0.3) * U, y - 92 * U);
+    c.quadraticCurveTo(x + (8 + o * 0.25 + Math.sin(ay + k) * 0.5) * U, y - 74 * U, x + (7 + o * 0.2) * U, y - 58 * U);
+  }
+  for (let k = 0; k < 3; k++) { c.moveTo(x + (-1.5 - k * 0.8) * U, y - 88 * U); c.quadraticCurveTo(x + (-6 - k * 0.6) * U, y - 77 * U, x + (-6.6 - k * 0.3) * U, y - 67 * U); }
+  c.stroke();
+  // lengan depan meraih buah
+  const bahu = [-1.4, -79.5], rot = (q, a) => [bahu[0] + (q[0] - bahu[0]) * Math.cos(a) - (q[1] - bahu[1]) * Math.sin(a),
+    bahu[1] + (q[0] - bahu[0]) * Math.sin(a) + (q[1] - bahu[1]) * Math.cos(a)];
+  const siku = rot([-9.5, -88], raih), pgl = rot([-15.6, -98.4], raih * 1.6), tgn = rot([-17.6, -101.6], raih * 1.6);
+  kulit(tabung(P([bahu, siku, pgl, tgn]), [2.5, 1.8, 1.25, 1.3]), false);
+  pena(c, Math.max(0.5, U * 0.28), 0.85); c.beginPath();
+  for (let k = 0; k < 3; k++) { const [hx, hy] = [x + tgn[0] * U, y + tgn[1] * U]; c.moveTo(hx, hy); c.lineTo(hx - (1.4 + k * 0.4) * U, hy - (2.2 - k * 0.5) * U); }
+  c.stroke();
+  // ranting berdaun di depan pinggul (gaya lukisan klasik)
+  const nb = RIG.daun.bingkai.length, Rd = acak(99);
+  for (let k = 0; k < 9; k++)
+    tangkai(c, 'hijautua', Math.floor(Rd() * nb), x + (-3.2 + gauss(Rd) * 4.5) * U, y + (-44 + gauss(Rd) * 4.5) * U, U * 0.32 * (0.8 + Rd() * 0.4), (Rd() - 0.5) * 1.4 + Math.sin(t + k) * 0.05, Rd() < 0.5);
+  c.restore();
+}
+function adeganEden(X, y) {                    // posisi: X = batang pohon terlarang, y = tanah
+  const h = 540, F = { x: X + h * 0.3, y: y - 258, r: 15 };
+  return {
+    gambar: (c, R) => pohonTerlarang(c, X, y, h, F, R),
+    dyn: (c, t) => { ular(c, F, t); hawa(c, F.x + 50, y + 2, 250, t); },
+  };
+}
+function pusatEden(L, i) {                     // apakah sel i dekat pusat taman Eden?
+  const Lb = CFG.PANJANG_BIOMA, n0 = Math.floor(petaJalan(L, i * SEL) / Lb);
+  for (let n = n0 - 1; n <= n0 + 1; n++) if (URUT[mod(n, URUT.length)] === 'eden') {
+    const lx = (n * Lb + Lb / 2 - 960) * L.laju + 960, i0 = Math.floor(lx / SEL);
+    if (Math.abs(i - i0) <= 2) return { lx, pusat: i === i0 };
+  }
+  return null;
+}
+
 /* ======================= LAPISAN DUNIA (PARALAKS) ======================= */
 const UBIN = 512, SEL = 160, TUMPANG = 2;
 const O = (x, z, seed, gambar, dyn) => ({ x, z, seed, gambar, dyn });
@@ -533,6 +819,8 @@ const LAPISAN = [
           if (iblis(0.12)) continue;
           if (mod(i, 5) === 4 && s === 2) { tambah((c, R) => desaKecil(c, x, y, R)); continue; }
           if (!pohon(0.32, 70, 140) && r < 0.44) tambah((c, R) => { jerami(c, x, y, R); jerami(c, x + 26, y + 2, R); });
+        } else if (b === 'eden') {
+          if (!pohon(0.6, 80, 170) && r < 0.8) tambah((c, R) => rumpunFlora(c, x, y, 0.6, 2, R));
         } else if (b === 'hutan') {
           pohon(0.9, 90, 190);
         } else if (b === 'pesta') {
@@ -557,19 +845,49 @@ const LAPISAN = [
         }
       }
     } },
-  { id: 4, nama: 'dekat', laju: 0.55, y0: 120, y1: 935, lebarMaks: 420, dynSetelahJalan: true,
+  { id: 4, nama: 'dekat', laju: 0.55, y0: 120, y1: 948, lebarMaks: 420, dynSetelahJalan: true,
+    latar(c, x0, x1, R) {                       // tanah tepi jalan tempat pohon berdiri
+      const L = this, a = [];
+      for (let x = Math.floor(x0 / 6) * 6 - 6; x <= x1 + 12; x += 6) a.push([x, 906 + 8 * (bising(x / 60, 41) - 0.5)]);
+      const p = new Path2D(); p.moveTo(a[0][0], 948); for (const q of a) p.lineTo(q[0], q[1]); p.lineTo(a[a.length - 1][0], 948); p.closePath();
+      const g = c.createLinearGradient(x0, 0, x1, 0);
+      for (let k = 0; k <= 8; k++) g.addColorStop(k / 8, rgba(campur(petaJalan(L, lerp(x0, x1, k / 8)), d => d.rumput), 0.4));
+      tutupi(c, p); c.fillStyle = g; c.fill(p);
+      const T = RIG.tanah;
+      c.save(); c.clip(p);
+      for (let k = Math.floor(x0 / T.w); k * T.w < x1; k++) {
+        c.save(); c.translate(k * T.w + (mod(k, 2) ? T.w : 0), 900); if (mod(k, 2)) c.scale(-1, 1);
+        c.globalAlpha = 0.7; c.drawImage(IMG.tanah, 0, 0, T.w, T.h); c.restore();
+      }
+      c.restore();
+      const gp = new Path2D(); gp.moveTo(a[0][0], a[0][1]); for (const q of a) gp.lineTo(q[0], q[1]); gores(c, gp, 0.9, 0.55);
+    },
     isi(i, R, out) {
       const L = this;
       for (let s = 0; s < 2; s++) {
         const x = i * SEL + (s + 0.1 + R() * 0.8) * SEL / 2, b = biomaDi(L, x, R), r = R(), sd = hash(i * 5 + s, 404);
-        const y = 912 + R() * 18, z = y;
+        const y = 918 + R() * 16, z = y;
         const tambah = (f, dyn) => out.push(O(x, z, sd, f, dyn));
-        const pohon = (peluang, h0, h1) => { if (r < peluang) { const h = h0 + R() * (h1 - h0); tambah((c, R) => pohonBioma(c, x, y, h, b, R)); return true; } return false; };
+        const pohon = (peluang, h0, h1) => {
+          if (r >= peluang) return false;
+          const h = h0 + R() * (h1 - h0), [jenis, warna] = pilihPohon(b, R()), gugur = jenis !== 'kering' && R() < 0.55;
+          const tumpuk = gugur || (jenis === 'kering' && R() < 0.5);
+          tambah((c, R) => pohonBaru(c, x, y, h, jenis, warna, R, tumpuk), gugur ? daunGugur(x, y, h, warna, sd) : null);
+          return true;
+        };
+        const ed = pusatEden(L, i);
+        if (ed) {                                         // taman Eden: pohon terlarang, ular & Hawa
+          if (ed.pusat && s === 0) { const A = adeganEden(ed.lx - 110, 930); tambah(A.gambar, A.dyn); }
+          else if (r < 0.5) tambah((c, R) => rumpunFlora(c, x, y + 10, 1.6, 3, R));
+          continue;
+        }
         const iblis = peluang => { if (R() < peluang && mod(i, 3) === 0 && s === 0) { tambah(() => {}, kelompokIblis(x, 936 + R() * 8, 0.6 + R() * 0.1, sd)); return true; } return false; };
         const tanaman = (peluang, sk) => { if (r < peluang) { tambah((c, R) => rumpunFlora(c, x, y, sk, 3, R)); return true; } return false; };
         if (b === 'padang') {
           if (iblis(0.1)) continue;
           if (!pohon(0.16, 330, 520) && !tanaman(0.45, 1.6)) { if (r < 0.52) tambah((c, R) => tiang(c, x, y, 70, R)); else if (r < 0.6) tambah((c, R) => pagar(c, x, y, 110, 30, R)); }
+        } else if (b === 'eden') {
+          if (!pohon(0.45, 330, 520)) tanaman(0.9, 1.8);
         } else if (b === 'hutan') {
           if (!pohon(0.6, 400, 620)) tanaman(0.95, 1.8);
         } else if (b === 'pesta') {
@@ -593,7 +911,7 @@ const LAPISAN = [
         }
       }
     } },
-  { id: 5, nama: 'jalan', laju: 1, y0: 900, y1: 1080, lebarMaks: 60,
+  { id: 5, nama: 'jalan', laju: 1, y0: 930, y1: 1080, lebarMaks: 60,
     latar(c, x0, x1, R) {
       const L = this, n = 8;
       const gTanah = c.createLinearGradient(x0, 0, x1, 0), gRumput = c.createLinearGradient(x0, 0, x1, 0),
@@ -605,7 +923,7 @@ const LAPISAN = [
         gDepan.addColorStop(k / n, rgba(campur(p, d => d.tepiDepan), 0.5));
       }
       const tepi = (base, amp, sd) => { const a = []; for (let x = Math.floor(x0 / 6) * 6 - 6; x <= x1 + 12; x += 6) a.push([x, base + amp * (bising(x / 50, sd) - 0.5)]); return a; };
-      const atas = tepi(910, 8, 3), jA = tepi(944, 6, 5), jB = tepi(1052, 8, 7);
+      const atas = tepi(941, 3, 3), jA = tepi(947, 4, 5), jB = tepi(1052, 8, 7);
       const blok = new Path2D(); blok.moveTo(atas[0][0], 1080); for (const q of atas) blok.lineTo(q[0], q[1]);
       blok.lineTo(atas[atas.length - 1][0], 1080); blok.closePath();
       tutupi(c, blok); c.fillStyle = gRumput; c.fill(blok);
@@ -621,7 +939,7 @@ const LAPISAN = [
       // arsiran tanah asli (dicerminkan bergantian supaya sambungannya mulus)
       const T = RIG.tanah;
       for (let k = Math.floor(x0 / T.w); k * T.w < x1; k++) {
-        c.save(); c.translate(k * T.w + (mod(k, 2) ? T.w : 0), 936); if (mod(k, 2)) c.scale(-1, 1);
+        c.save(); c.translate(k * T.w + (mod(k, 2) ? T.w : 0), 940); if (mod(k, 2)) c.scale(-1, 1);
         c.globalAlpha = 0.85; c.drawImage(IMG.tanah, 0, 0, T.w, T.h); c.restore();
       }
       // tekstur air untuk tepi depan di daerah sungai
@@ -635,7 +953,7 @@ const LAPISAN = [
     },
     isi(i, R, out) {
       { const R2 = acak(hash(i, 777));                     // rumput & tanaman asli di tepi belakang jalan
-        for (let k = 0; k < 2; k++) { const fx = i * SEL + R2() * SEL, fy = 922 + R2() * 18, sd = hash(i * 3 + k, 778);
+        for (let k = 0; k < 2; k++) { const fx = i * SEL + R2() * SEL, fy = 946 + R2() * 6, sd = hash(i * 3 + k, 778);
           if (biomaJalan(fx) !== 'gurun' || R2() < 0.3) out.push(O(fx, fy - 100, sd, (c, R) => floraAsli(c, fx, fy, 1 + R() * 0.4, R))); } }
       for (let s = 0; s < 6; s++) {
         const x = i * SEL + (s + R()) * SEL / 6, b = biomaJalan(x + (R() - 0.5) * 500), r = R(), sd = hash(i * 11 + s, 505);
@@ -680,7 +998,7 @@ const LAPISAN = [
         const y = 1066 + R() * 16;
         if (r > (b === 'gurun' ? 0.35 : 0.8)) continue;
         if ((b === 'makam' || b === 'gunung') && r < 0.2) { out.push(O(x, y, sd, (c, R) => batu(c, x, y, 8 + R() * 5, R))); continue; }
-        out.push(O(x, y, sd, (c, R) => rumpunFlora(c, x, y, 1.3 + R() * 0.6, 1 + Math.floor(R() * 2), R)));
+        out.push(O(x, y, sd, (c, R) => rumpunFlora(c, x, y, 1.0 + R() * 0.35, 1 + Math.floor(R() * 2), R)));
       }
     } },
 ];
@@ -938,7 +1256,7 @@ function gambarBurung(c, t, dt, jarak) {
     for (let i = 0; i < n; i++) burung.push({ x: ke < 0 ? 2000 + i * 26 : -80 - i * 26, y: y0 + (Math.random() - 0.5) * 50 + i * 6,
       vx: ke * (40 + Math.random() * 25) - 20, f: Math.random() * TAU, s: 5 + Math.random() * 3 + gagak * 2, umur: 0, maks: 80 });
   }
-  if (Math.random() < dt * 2.2 * daunKuat && daunJatuh.length < 40) {
+  if (false && daunKuat && daunJatuh.length < 40) {
     daunJatuh.push({ x: 300 + Math.random() * 1700, y: 200 + Math.random() * 250, vx: -LAJU * 0.55 - 15, vy: 30 + Math.random() * 25,
       a: Math.random() * TAU, va: (Math.random() - 0.5) * 4, umur: 0, maks: 12, w: Math.random() < 0.5 ? W.daunKering : W.daun });
   }
@@ -1074,6 +1392,7 @@ async function mulai() {
   for (const v of RIG.pohon.varian) tugas.push(muat('pohon_' + v, 'pohon_' + v + '.webp'));
   for (const f of RIG.flora) tugas.push(muat(f.nama, f.nama + '.webp'));
   tugas.push(muat('tanah', 'tanah.webp'));
+  for (const w of RIG.daun.warna) tugas.push(muat('daun_' + w, 'daun_' + w + '.webp'));
   await Promise.all(tugas);
   siapkanRombongan();
   const m = RIG.sprite.peti_topeng;
@@ -1081,7 +1400,12 @@ async function mulai() {
   kilauC = kilauCv.getContext('2d');
   ukur();
   addEventListener('resize', ukur);
-  waktu = Number(new URLSearchParams(location.search).get('t')) || 0;   // ?t=120 → lompat ke detik 120 (untuk uji)
+  const q = new URLSearchParams(location.search);
+  waktu = Number(q.get('t')) || 0;                                     // ?t=120 → lompat ke detik 120 (untuk uji)
+  if (q.has('eden')) {                                                 // ?eden → lompat ke adegan taman Eden
+    const n = URUT.indexOf('eden'), L = LAPISAN[3], lx = (n * CFG.PANJANG_BIOMA + CFG.PANJANG_BIOMA / 2 - 960) * L.laju + 960;
+    waktu = (lx - 110 - (Number(q.get('eden')) || 1450)) / L.laju / LAJU;
+  }
   requestAnimationFrame(bingkai);
 }
 mulai().catch(e => console.error(e));

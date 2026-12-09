@@ -157,6 +157,47 @@ def buat_pohon_flora(rasio, FG, C, meta, rig):
     n_, lb_, st_, _ = cv2.connectedComponentsWithStats(keep)
     a2[lb_ != 1 + np.argmax(st_[1:, cv2.CC_STAT_AREA])] = 0      # hanya batang + dahan yang tersambung
     simpan_rgba("pohon_kering", rgb, a2, 0.5)
+    # ---- rumpun daun asli (untuk pohon buatan): lembar per warna ----
+    kom = cv2.dilate(daun.astype(np.uint8), np.ones((7, 7), np.uint8))
+    n_, lb_, st_, _ = cv2.connectedComponentsWithStats(kom)
+    calon = [j for j in range(1, n_) if 14 * S <= st_[j, 2] <= 80 * S and 14 * S <= st_[j, 3] <= 80 * S
+             and st_[j, cv2.CC_STAT_AREA] > 150 * S]
+    calon = sorted(calon, key=lambda j: -st_[j, cv2.CC_STAT_AREA])[:12]
+    WARNA_DAUN = {                                               # GANTI: (hue, faktor sat, faktor terang) | 'putih' | 'pink'
+        "hijau": None, "hijautua": (40, 1.15, 0.75), "kuning": (24, 1.5, 1.0), "jingga": (13, 1.6, 0.95),
+        "merah": (3, 1.5, 0.85), "coklat": (12, 0.9, 0.7), "putih": "putih", "pink": "pink",
+    }
+    bingkai, xk = [], 0
+    pot = []
+    for j in calon:
+        x_, y_, w_, h_ = st_[j, :4]
+        m_ = (lb_[y_:y_ + h_, x_:x_ + w_] == j) & (alpha[y_:y_ + h_, x_:x_ + w_] > 0)
+        pot.append((x_, y_, w_, h_, m_))
+        bingkai.append(dict(x=xk / S, y=0, w=w_ / S, h=h_ / S))
+        xk += w_ + 4
+    tinggi_l = max(p_[3] for p_ in pot)
+    for nama, v in WARNA_DAUN.items():
+        h2 = hsv.copy()
+        dm = rumpun & (hsv[..., 1] > 25)
+        if v == "putih":
+            h2[..., 1][dm] *= 0.12; h2[..., 2][dm] = 255 - (255 - h2[..., 2][dm]) * 0.3
+        elif v == "pink":
+            h2[..., 0][dm] = 170; h2[..., 1][dm] = np.clip(h2[..., 1][dm] * 0.55 + 30, 0, 255)
+            h2[..., 2][dm] = 255 - (255 - h2[..., 2][dm]) * 0.55
+        elif v:
+            h2[..., 0][dm] = v[0]; h2[..., 1][dm] *= v[1]; h2[..., 2][dm] *= v[2]
+        warna = cv2.cvtColor(np.clip(h2, 0, 255).astype(np.uint8), cv2.COLOR_HSV2RGB)
+        lembar = np.zeros((tinggi_l, xk, 4), np.uint8); lembar[..., :3] = 255
+        xx = 0
+        for (x_, y_, w_, h_, m_) in pot:
+            a_ = np.clip(cv2.GaussianBlur(m_.astype(np.float32), (0, 0), 0.8) * 255 * 1.3, 0, 255)
+            lembar[:h_, xx:xx + w_, :3] = warna[y_:y_ + h_, x_:x_ + w_]
+            lembar[:h_, xx:xx + w_, 3] = a_
+            xx += w_ + 4
+        lembar[lembar[..., 3] == 0, :3] = 255
+        Image.fromarray(cv2.resize(lembar, (xk // S, tinggi_l // S), interpolation=cv2.INTER_AREA), "RGBA").save(
+            os.path.join(ASET, "daun_" + nama + ".webp"), quality=KUALITAS, method=6)
+    rig["daun"] = dict(warna=list(WARNA_DAUN), bingkai=bingkai)
     batang_x = float(np.median(np.nonzero(pohon_m[-20:])[1]) / S)
     rig["pohon"] = dict(w=lebar_v, h=tinggi_v, batang_x=batang_x,
                         varian=list(VARIAN) + ["kering"])
