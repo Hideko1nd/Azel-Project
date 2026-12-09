@@ -222,6 +222,7 @@ def main():
         t = f / FPS
         frame = latar_np.copy()
         frame[:GY, :GX] = warp(kanopi, t)
+        efek.gambar_jubah(frame, t, tiupan(t))
         efek.gambar_segel(frame, t)
         efek.gambar_alkimia(frame, t)
         bersih = frame.copy()
