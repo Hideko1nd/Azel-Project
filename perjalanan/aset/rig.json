@@ -316,6 +316,92 @@
    ]
   ]
  },
+ "pohon": {
+  "w": 430.0,
+  "h": 843.5,
+  "batang_x": 46.5,
+  "varian": [
+   "hijau",
+   "hijautua",
+   "kuning",
+   "jingga",
+   "merah",
+   "biru",
+   "kering"
+  ]
+ },
+ "flora": [
+  {
+   "nama": "flora_0",
+   "w": 60.0,
+   "h": 43.5,
+   "jenis": "tanaman"
+  },
+  {
+   "nama": "flora_1",
+   "w": 34.0,
+   "h": 21.0,
+   "jenis": "tanaman"
+  },
+  {
+   "nama": "flora_2",
+   "w": 23.0,
+   "h": 16.0,
+   "jenis": "tanaman"
+  },
+  {
+   "nama": "flora_3",
+   "w": 40.5,
+   "h": 28.5,
+   "jenis": "tanaman"
+  },
+  {
+   "nama": "flora_4",
+   "w": 50.0,
+   "h": 32.0,
+   "jenis": "tanaman"
+  },
+  {
+   "nama": "flora_5",
+   "w": 44.0,
+   "h": 31.0,
+   "jenis": "tanaman"
+  },
+  {
+   "nama": "flora_6",
+   "w": 24.0,
+   "h": 25.0,
+   "jenis": "tanaman"
+  },
+  {
+   "nama": "flora_7",
+   "w": 23.0,
+   "h": 27.0,
+   "jenis": "tanaman"
+  },
+  {
+   "nama": "flora_8",
+   "w": 17.0,
+   "h": 14.0,
+   "jenis": "tanaman"
+  },
+  {
+   "nama": "flora_9",
+   "w": 31.5,
+   "h": 23.0,
+   "jenis": "tanaman"
+  },
+  {
+   "nama": "flora_10",
+   "w": 14.5,
+   "h": 29.0,
+   "jenis": "tanaman"
+  }
+ ],
+ "tanah": {
+  "w": 580.0,
+  "h": 144.0
+ },
  "kilau": [
   [
    763.5,

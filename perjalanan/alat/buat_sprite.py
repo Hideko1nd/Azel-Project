@@ -70,6 +70,136 @@ def simpan(nama, img, alpha, meta, kotak=None):
     meta[nama] = dict(x=x0 / S, y=y0 / S, w=(x1 - x0) / S, h=(y1 - y0) / S)
 
 
+def isi_lubang_kecil(m, maks):
+    n, lab, st, _ = cv2.connectedComponentsWithStats((~m).astype(np.uint8), connectivity=4)
+    h, w = m.shape
+    tepi = (st[:, 0] == 0) | (st[:, 1] == 0) | (st[:, 0] + st[:, 2] >= w) | (st[:, 1] + st[:, 3] >= h)
+    kecil = np.nonzero((st[1:, cv2.CC_STAT_AREA] < maks) & ~tepi[1:])[0] + 1          # lubang yang menyentuh tepi bukan lubang
+    return m | np.isin(lab, kecil)
+
+
+def simpan_rgba(nama, rgb, alpha, skala=0.5):
+    """Simpan potongan (rgb = tinta, kertas putih) + alpha, diperkecil ke ukuran virtual x skala*2."""
+    h, w = alpha.shape
+    ukuran = (max(1, int(w * skala)), max(1, int(h * skala)))
+    rgba = np.dstack([rgb, alpha]).astype(np.uint8)
+    rgba[alpha == 0, :3] = 255
+    Image.fromarray(cv2.resize(rgba, ukuran, interpolation=cv2.INTER_AREA), "RGBA").save(
+        os.path.join(ASET, nama + ".webp"), quality=KUALITAS, method=6)
+
+
+def buat_pohon_flora(rasio, FG, C, meta, rig):
+    """Pohon asli (+ variasi warna daun & versi kering), tanaman/rumput/batu asli, tekstur tanah asli."""
+    H, W = FG.shape
+    lum = rasio.mean(2)
+    fg_lebar = cv2.dilate(FG.astype(np.uint8), np.ones((15, 15), np.uint8)).astype(bool)
+
+    # ---- pohon ----
+    x0, y0, x1, y1 = 0, 85 * S, 430 * S, 935 * S
+    tin = (lum < 228)[y0:y1, x0:x1] & ~fg_lebar[y0:y1, x0:x1]
+    larang = np.zeros_like(tin)
+    def kotak(a, b, c, d):
+        larang[max(0, b * S - y0):max(0, d * S - y0), a * S - x0:c * S - x0] = True
+    kotak(72, 395, 150, 680)                                   # simbol alkimia
+    kotak(0, 0, 330, 92)                                       # judul
+    mt = naik(C["matahari"])[y0:y1, x0:x1]
+    larang |= cv2.dilate(mt.astype(np.uint8), np.ones((25, 25), np.uint8)).astype(bool)
+    tin &= ~larang
+    tin[:400 * S - y0, :12 * S] = False                       # pinggiran kertas di tepi kiri
+    sam = cv2.morphologyEx(tin.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(sam)
+    besar = 1 + np.argsort(st[1:, cv2.CC_STAT_AREA])[::-1]
+    pohon = lab == besar[0]
+    for j in besar[1:40]:                                      # rumpun daun yang terpisah tapi dekat
+        if st[j, cv2.CC_STAT_AREA] > 400 and st[j, cv2.CC_STAT_TOP] < 600 * S - y0:
+            pohon |= lab == j
+    pohon = isi_lubang_kecil(pohon, 1500)
+    # batang: isi penuh antara tepi kiri & kanan tiap baris
+    for yy in range(330 * S - y0, pohon.shape[0]):           # celah kecil di dalam batang
+        xs = np.nonzero(pohon[yy, :95 * S])[0]
+        for a_, b_ in zip(xs[:-1], xs[1:]):
+            if 1 < b_ - a_ < 14 * S:
+                pohon[yy, a_:b_] = True
+    rgb = rasio[y0:y1, x0:x1].copy()
+    # tepi kiri batang yang terpotong bingkai → beri garis tinta
+    tepi = pohon[:, 0] & (np.arange(pohon.shape[0]) > 300 * S - y0)
+    for k in range(5):
+        rgb[tepi, k] = np.array([96, 70, 44]) + k * 18
+    alpha = np.clip(cv2.GaussianBlur(pohon.astype(np.float32), (0, 0), 1.0) * 255 * 1.3, 0, 255)
+    alpha[~cv2.dilate(pohon.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)] = 0
+    ys, xs = np.nonzero(alpha > 0)
+    by0, by1, bx1 = ys.min(), ys.max() + 1, xs.max() + 1
+    rgb, alpha, pohon_m = rgb[by0:by1, :bx1], alpha[by0:by1, :bx1], pohon[by0:by1, :bx1]
+    # daun = piksel kehijauan; warna diganti untuk variasi
+    hsv = cv2.cvtColor(rgb.astype(np.uint8), cv2.COLOR_RGB2HSV).astype(np.float32)
+    daun = pohon_m & (hsv[..., 0] > 22) & (hsv[..., 0] < 50) & (hsv[..., 1] > 35)
+    daun = cv2.morphologyEx(daun.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)).astype(bool)
+    daun[330 * S - y0 - by0:, :100 * S] = False               # batang bawah bukan daun
+    rumpun = cv2.dilate(daun.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
+    VARIAN = {                                                  # GANTI: warna daun (hue OpenCV 0-180, faktor sat, faktor terang)
+        "hijau": None, "hijautua": (40, 1.15, 0.78), "kuning": (24, 1.5, 1.0),
+        "jingga": (13, 1.6, 0.95), "merah": (3, 1.5, 0.85), "biru": (75, 0.8, 0.9),
+    }
+    lebar_v, tinggi_v = bx1 / S, (by1 - by0) / S
+    for nama, v in VARIAN.items():
+        h2 = hsv.copy()
+        if v:
+            h2[..., 0][rumpun & (hsv[..., 1] > 25)] = v[0]
+            h2[..., 1][rumpun] *= v[1]
+            h2[..., 2][rumpun] *= v[2]
+        warna = cv2.cvtColor(np.clip(h2, 0, 255).astype(np.uint8), cv2.COLOR_HSV2RGB)
+        simpan_rgba("pohon_" + nama, warna, alpha, 0.5)
+    # pohon kering: buang rumpun daun (ranting tetap)
+    ranting = (hsv[..., 0] <= 22) & (hsv[..., 1] > 45) & (hsv[..., 2] < 200)
+    buang = rumpun & ~ranting
+    a2 = alpha.copy(); a2[cv2.dilate(buang.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool) & ~ranting] = 0
+    keep = cv2.morphologyEx((a2 > 0).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    n_, lb_, st_, _ = cv2.connectedComponentsWithStats(keep)
+    a2[lb_ != 1 + np.argmax(st_[1:, cv2.CC_STAT_AREA])] = 0      # hanya batang + dahan yang tersambung
+    simpan_rgba("pohon_kering", rgb, a2, 0.5)
+    batang_x = float(np.median(np.nonzero(pohon_m[-20:])[1]) / S)
+    rig["pohon"] = dict(w=lebar_v, h=tinggi_v, batang_x=batang_x,
+                        varian=list(VARIAN) + ["kering"])
+    pohon_penuh = np.zeros((H, W), bool)
+    pohon_penuh[y0 + by0:y0 + by1, x0:x0 + bx1] = pohon_m
+
+    # ---- tanaman, rumput, batu asli ----
+    flora = []
+    wilayah = [(1100, 885, 1680, 1074), (0, 1000, 1100, 1074), (10, 690, 120, 935)]
+    tanaman_m = np.zeros((H, W), bool)
+    for (a, b, c, d) in wilayah:
+        A, B, Cc, D = a * S, b * S, c * S, d * S
+        tin = (lum[B:D, A:Cc] < 150) & ~fg_lebar[B:D, A:Cc] & ~pohon_penuh[B:D, A:Cc]
+        sam = cv2.morphologyEx(tin.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+        n, lab, st, _ = cv2.connectedComponentsWithStats(sam)
+        for j in range(1, n):
+            x_, y_, w_, h_, ar = st[j]
+            if h_ < 14 * S or w_ > 120 * S or h_ > 120 * S or ar < 120 * S * S or h_ < 0.45 * w_:
+                continue
+            if x_ == 0 or x_ + w_ >= Cc - A:
+                continue
+            m = lab[y_:y_ + h_, x_:x_ + w_] == j
+            m = isi_lubang_kecil(m, 600)
+            m = cv2.dilate(m.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+            nm = f"flora_{len(flora)}"
+            crop = rasio[B + y_:B + y_ + h_, A + x_:A + x_ + w_]
+            al = np.clip(cv2.GaussianBlur(m.astype(np.float32), (0, 0), 0.8) * 255 * 1.3, 0, 255)
+            simpan_rgba(nm, crop, al, 0.5)
+            flora.append(dict(nama=nm, w=w_ / S, h=h_ / S, jenis="tanaman"))
+            tanaman_m[B + y_:B + y_ + h_, A + x_:A + x_ + w_] |= m
+    rig["flora"] = flora
+
+    # ---- tekstur tanah asli (arsiran) tanpa tanaman ----
+    a, b, c, d = 1100 * S, 930 * S, 1680 * S, 1074 * S
+    tex = rasio[b:d, a:c].copy()
+    tex[cv2.dilate(tanaman_m[b:d, a:c].astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)] = 255
+    tex = cv2.inpaint(tex.astype(np.uint8), (tex.mean(2) >= 254.5).astype(np.uint8) * 0, 1, cv2.INPAINT_TELEA)
+    Image.fromarray(cv2.resize(tex, ((c - a) // S, (d - b) // S), interpolation=cv2.INTER_AREA)).save(
+        os.path.join(ASET, "tanah.webp"), quality=KUALITAS)
+    rig["tanah"] = dict(w=(c - a) / S, h=(d - b) / S)
+    return pohon_penuh | tanaman_m
+
+
 def main():
     os.makedirs(ASET, exist_ok=True)
     img = np.asarray(Image.open(SUMBER).convert("RGB"))
@@ -247,6 +377,8 @@ def main():
             (1440, 0, 1920, 310), (1690, 880, 1920, 1080)]
     for (a, b, c, d) in zona:
         dekor[b * S:d * S, a * S:c * S] = rasio[b * S:d * S, a * S:c * S]
+    bukan_dekor = buat_pohon_flora(rasio, FG, C, meta, rig)
+    dekor[cv2.dilate(bukan_dekor.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)] = 255   # pohon tidak ikut dekor
     Image.fromarray(cv2.resize(dekor, (1920, 1080), interpolation=cv2.INTER_AREA)).save(
         os.path.join(ASET, "dekor.webp"), quality=KUALITAS)
     # matahari terpisah (berdenyut)
