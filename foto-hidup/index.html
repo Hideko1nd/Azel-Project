@@ -1,0 +1,46 @@
+<!--
+================= CONTEKAN =================
+File ini: website kosong. Isinya HANYA satu latar: "foto hidup" (video loop)
+dari gambar De Arca Aurea — daun jatuh tertiup angin & menumpuk di dekat pohon.
+Tidak ada kode animasi di sini; semua gerak sudah "dipanggang" ke dalam video
+oleh alat/buat_animasi.py.
+
+Cari "GANTI:" (Ctrl+F) untuk melompat ke tiap bagian.
+
+1. Cara gambar mengisi layar  -> cari  object-fit
+   Pilihan: cover <- dipakai sekarang (penuh, sedikit terpotong) | contain (utuh, ada pinggiran)
+2. Titik fokus saat terpotong -> cari  object-position
+   Pilihan: center <- sekarang | left center (pohon selalu terlihat) | right center
+3. Warna pinggiran / latar    -> cari  background:
+   Pilihan: #2b2116 <- sekarang (cokelat tua) | #e3c08a (kertas) | #000 (hitam)
+4. Kecepatan putar video      -> cari  playbackRate
+   Pilihan: 1 <- sekarang | 0.75 (lebih tenang) | 1.25
+
+Cara menjalankan: klik kanan index.html -> "Open with Live Server"
+(atau cukup buka file ini di browser).
+============================================
+-->
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>De Arcâ Aureâ</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden;
+    background: #2b2116; }               /* GANTI: #2b2116 | #e3c08a | #000 */
+  video { position: fixed; inset: 0; width: 100%; height: 100%;
+    object-fit: cover;                   /* GANTI: cover | contain */
+    object-position: center; }           /* GANTI: center | left center | right center */
+  @media (prefers-reduced-motion: reduce) { video { display: none; }
+    body { background: #2b2116 url(media/latar-poster.jpg) center / cover no-repeat; } }
+</style>
+</head>
+<body>
+<video autoplay muted loop playsinline preload="auto" poster="media/latar-poster.jpg" aria-hidden="true">
+  <source src="media/latar.webm" type="video/webm">
+  <source src="media/latar.mp4" type="video/mp4">
+</video>
+<!-- GANTI: playbackRate -> tambahkan  onloadedmetadata="this.playbackRate=0.75"  pada <video> di atas -->
+</body>
+</html>
