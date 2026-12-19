@@ -40,8 +40,10 @@ Blok **CONTEKAN** ada di paling atas `index.html`. Tekan **Ctrl+F** → cari `GA
 | Mapzen Terrain Tiles di AWS (SRTM, GMTED, ETOPO1) | elevasi darat & kedalaman laut | lihat atribusi Terrain Tiles |
 | Kontur Population (2026-12-01) | populasi heksagon H3 ±400 m | CC BY 4.0 |
 
-Format file di `data/` dijelaskan di `data/CONTEKAN.md`. Untuk membangun ulang data
-dari sumber terbaru: `bash tools/jalankan_semua.sh` (lihat contekan di dalamnya).
+Data disimpan sebagai teks base64 (`data/*.b64.txt`, ±52 MB) agar bisa dibuka dari hosting
+apa pun; halaman hanya mengunduh bagian yang sedang dilihat (±6,7 MB saat mulai, ±1,7 MB per
+paket kota). Format lengkapnya di `data/CONTEKAN.md`. Untuk membangun ulang data dari sumber
+terbaru: `bash tools/jalankan_semua.sh` (lihat contekan di dalamnya).
 
 ## Catatan kejujuran data
 - Tinggi bangunan tanpa tag OSM **diperkirakan** dari fungsi & luas tapak (ditandai "perkiraan").

@@ -5,7 +5,7 @@ from shapely.geometry import LineString
 from shapely.ops import unary_union, linemerge
 HERE=os.path.dirname(os.path.abspath(__file__))
 S=os.environ.get('KERJA', os.path.join(HERE,'..','_kerja'))+'/'
-OUT=sys.argv[1] if len(sys.argv)>1 else os.path.join(HERE,'..','data')+'/'
+OUT=sys.argv[1] if len(sys.argv)>1 else S+'out/'
 D=pickle.load(open(S+'work/merged.pkl','rb'))
 base=json.loads(gzip.decompress(open(OUT+'base.dat','rb').read()))
 R=6378137.0; LON0,LAT0=140.0,-4.0; K=math.cos(math.radians(4.0)); QB=5.0

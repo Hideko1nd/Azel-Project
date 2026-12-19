@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ================= CONTEKAN =================
-# Membangun ulang SELURUH data peta (folder ../data) dari sumber terbuka:
+# Membangun ulang SELURUH data peta (folder ../data, file *.b64.txt) dari sumber terbuka:
 #   OpenStreetMap (download.openstreetmap.fr) × Kontur Population × Mapzen Terrain Tiles (AWS).
 # Butuh: Python 3.10+, curl, gunzip, dan  pip install osmium shapely numpy pillow h3
 # Ruang disk kerja ±2 GB, RAM ±8 GB, waktu ±30–60 menit (tergantung internet & CPU).
@@ -58,6 +58,7 @@ echo "== 7/8 Bangun data peta"
 python3 "$HERE/build.py"
 python3 "$HERE/patch_base.py"
 
-echo "== 8/8 Validasi"
+echo "== 8/8 Validasi & kemas ke data/ (teks base64)"
 python3 "$HERE/decode.py" | tail -3
+python3 "$HERE/kemas.py"
 echo "Selesai. Data baru ada di $HERE/../data"

@@ -1,7 +1,11 @@
-"""Validasi: dekode setiap chunk di data/ dan pastikan panjangnya pas. Jalankan: python3 tools/decode.py [folder_data/]"""
+"""Validasi: dekode setiap chunk dan pastikan panjangnya pas.
+Jalankan: python3 tools/decode.py [folder]   (bawaan KERJA/out/ biner; bisa juga data/ berisi *.b64.txt)"""
 import gzip, json, sys, struct, collections, os
-OUT=sys.argv[1] if len(sys.argv)>1 else os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','data')+'/'
-base=json.loads(gzip.decompress(open(OUT+'base.dat','rb').read()))
+OUT=sys.argv[1] if len(sys.argv)>1 else os.environ.get('KERJA',os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','_kerja'))+'/out/'
+import base64
+def rd(name):  # biner (.dat) atau teks base64 hasil kemas.py (.b64.txt)
+    return open(OUT+name+'.dat','rb').read() if os.path.exists(OUT+name+'.dat') else base64.decodebytes(open(OUT+name+'.b64.txt','rb').read())
+base=json.loads(gzip.decompress(rd('base')))
 class R:
     def __init__(s,b): s.b=b; s.i=0
     def u8(s): v=s.b[s.i]; s.i+=1; return v
@@ -49,7 +53,7 @@ sizes=collections.Counter()
 packs={}
 for row in base['chunks']:
     tx,ty,pid,off,ln=row[:5]
-    if pid not in packs: packs[pid]=open(OUT+'p/%02d.dat'%pid,'rb').read()
+    if pid not in packs: packs[pid]=rd('p/%02d'%pid)
     decode(packs[pid][off:off+ln], sizes)
 tot=sum(v for k,v in sizes.items() if k in ('strings','dem','bld','roads','water','areas','lines','poi','pop'))
 for k,v in sizes.most_common(): print(k, v, '%.1f%%'%(100*v/tot) if k in ('strings','dem','bld','roads','water','areas','lines','poi','pop') else '')

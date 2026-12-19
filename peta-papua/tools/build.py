@@ -1,5 +1,6 @@
 """Tahap 4: bangun data ringkas untuk aplikasi web peta-papua.
-Hasil di folder data/:  base.dat (JSON gzip), dem.dat (DEM pulau int16 gzip), p/NN.dat (paket blob chunk gzip).
+Hasil biner di KERJA/out/:  base.dat (JSON gzip), dem.dat (DEM pulau int16 gzip), p/NN.dat (paket blob chunk gzip).
+Lalu tools/kemas.py mengubahnya jadi teks base64 di folder data/ (*.b64.txt).
 
 ================= CONTEKAN =================
 Jalankan lewat tools/jalankan_semua.sh, atau sendiri:  python3 tools/build.py [folder_keluaran/]
@@ -22,7 +23,7 @@ import h3
 HERE = os.path.dirname(os.path.abspath(__file__))
 S = os.environ.get('KERJA', os.path.join(HERE, '..', '_kerja')) + '/'
 W = S + 'work/'
-OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', 'data') + '/'
+OUT = sys.argv[1] if len(sys.argv) > 1 else S + 'out/'  # biner; dikemas ke data/ oleh kemas.py
 KONTUR_TGL = os.environ.get('KONTUR_TGL', '20261201')  # GANTI: versi data Kontur (nama file kontur_population_XX_<tgl>.gpkg)
 os.makedirs(OUT + 'p', exist_ok=True)
 

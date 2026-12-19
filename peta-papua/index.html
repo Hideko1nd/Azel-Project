@@ -35,7 +35,7 @@ Cari "GANTI:" (Ctrl+F) untuk melompat ke tiap bagian yang bisa diubah.
 10. Daftar kota tombol cepat        → cari  const PRESETS
 11. Naskah tur MISI (teks RX)       → cari  async function runTour
 12. Folder data                     → cari  dataDir:
-   Pilihan: 'data/' ← sekarang | URL lain yang berisi base.dat, dem.dat, p/NN.dat
+   Pilihan: 'data/' ← sekarang | URL lain yang berisi base.b64.txt, dem.b64.txt, p/NN.b64.txt
 
 Kontrol: seret = geser peta | klik kanan + seret (atau Ctrl + seret) = putar & miringkan |
 scroll = zoom | 2 jari = cubit zoom/putar, 2 jari geser vertikal = miringkan |
@@ -336,7 +336,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
    ===================================================================== */
 const MOBILE = matchMedia('(pointer:coarse)').matches || innerWidth < 760;
 const CFG = {
-  dataDir: 'data/',                 // GANTI: folder data → 'data/' ← dipakai
+  dataDir: 'data/',                 // GANTI: folder data → 'data/' ← dipakai (isi: base.b64.txt, dem.b64.txt, p/NN.b64.txt)
   exag: 2,                          // GANTI: pembesaran relief → 1 | 1.5 | 2 ← dipakai | 3
   vision: 'fui',                    // GANTI: mode awal → 'fui' ← dipakai | 'thermal' | 'night' | 'sonar'
   loadD: 45000,                     // GANTI: mulai muat detail kota (meter jarak kamera) → 30000 | 45000 ← | 70000
@@ -426,6 +426,19 @@ let pakoP = null;
 function loadPako() {
   return pakoP || (pakoP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); }));
 }
+/* data disimpan sebagai teks base64 (*.b64.txt) agar bisa dilayani hosting mana pun; didekode langsung dari byte */
+const B64 = new Uint8Array(256).fill(255);
+'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.split('').forEach((ch, i) => { B64[ch.charCodeAt(0)] = i; });
+function unb64(src) {
+  const out = new Uint8Array(Math.ceil(src.length * 3 / 4)); let o = 0, acc = 0, n = 0;
+  for (let i = 0; i < src.length; i++) {
+    const v = B64[src[i]]; if (v === 255) continue;   // lewati baris baru & '='
+    acc = ((acc << 6) | v) & 0xffffff; n += 6;
+    if (n >= 8) { n -= 8; out[o++] = (acc >> n) & 255; }
+  }
+  return out.subarray(0, o);
+}
+async function fetchData(name, onProg) { return unb64(await fetchBytes(CFG.dataDir + name + '.b64.txt', onProg)); }
 async function gunzip(u8) {
   if (!(u8[0] === 0x1f && u8[1] === 0x8b)) return u8;
   if (typeof DecompressionStream !== 'undefined') {
@@ -1124,7 +1137,7 @@ function setMask(c, on) {
 function getPack(id) {
   packUse.set(id, performance.now());
   if (!PACKS.has(id)) {
-    PACKS.set(id, fetchBytes(CFG.dataDir + 'p/' + pad(id, 2) + '.dat').catch(e => { PACKS.delete(id); throw e; }));
+    PACKS.set(id, fetchData('p/' + pad(id, 2)).catch(e => { PACKS.delete(id); throw e; }));
     if (PACKS.size > 10) { const old = [...packUse.entries()].sort((a, b) => a[1] - b[1]).find(([k]) => k !== id && PACKS.has(k)); if (old) { PACKS.delete(old[0]); packUse.delete(old[0]); } }
   }
   return PACKS.get(id);
@@ -2461,10 +2474,10 @@ async function boot(saved) {
   U.uExag.value = saved.exag || recall('exag', CFG.exag);
   buildAltScale(); renderStat();
   bst.textContent = 'Mengunduh data pulau…'; $('bLink').textContent = 'SYNC';
-  const prog = () => { const n = got.base + got.dem; bbar.style.width = clamp(n / 5.0e6 * 100, 2, 98) + '%'; bst.textContent = 'Mengunduh data pulau… ' + fmt(n / 1e6, 1) + ' MB'; };
+  const prog = () => { const n = got.base + got.dem; bbar.style.width = clamp(n / 6.66e6 * 100, 2, 98) + '%'; bst.textContent = 'Mengunduh data pulau… ' + fmt(n / 1e6, 1) + ' / 6,7 MB'; };
   let baseU8, demU8;
   try {
-    [baseU8, demU8] = await Promise.all([fetchBytes(CFG.dataDir + 'base.dat', n => { got.base = n; prog(); }), fetchBytes(CFG.dataDir + 'dem.dat', n => { got.dem = n; prog(); })]);
+    [baseU8, demU8] = await Promise.all([fetchData('base', n => { got.base = n; prog(); }), fetchData('dem', n => { got.dem = n; prog(); })]);
   } catch (e) {
     const fileProto = location.protocol === 'file:';
     bst.innerHTML = `<span class="err">Data peta gagal dimuat (${esc(e.message || e)}).<br>${fileProto ? 'File ini dibuka langsung dari disk. Jalankan lewat VS Code: klik kanan index.html → "Open with Live Server".' : 'Pastikan folder data/ ikut terunggah di samping index.html, lalu muat ulang.'}</span>`;

@@ -1,0 +1,3 @@
+# Data peta Papua: teks base64 hasil tools/kemas.py, tampilkan sebagai biner di diff
+peta-papua/data/**/*.b64.txt -diff
+peta-papua/data/*.b64.txt -diff
