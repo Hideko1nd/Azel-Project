@@ -1,0 +1,2496 @@
+<!DOCTYPE html>
+<!--
+================= CONTEKAN =================
+File ini: "Peta Taktis Papua" — peta 3D Pulau Papua bergaya HUD misi (seperti video
+"Lunch Mission"): terrain kontur, bangunan wireframe 3D, nama jalan, batas provinsi &
+kabupaten, populasi, plus DETEKTOR multifungsi (pindai area, sapu kategori, rute,
+ukur, profil elevasi, info bangunan) dan mode penglihatan (standar/termal/malam/sonar).
+Data asli: OpenStreetMap (±1,06 juta bangunan, ±144 rb ruas jalan), DEM Mapzen/AWS,
+populasi Kontur 400 m. Semua data ada di folder data/ (lihat data/CONTEKAN.md).
+
+Cari "GANTI:" (Ctrl+F) untuk melompat ke tiap bagian yang bisa diubah.
+
+1. Pembesaran relief gunung        → cari  exag:
+   Pilihan: 1 (asli) | 1.5 | 2 ← dipakai sekarang | 3 (dramatis)
+2. Mode penglihatan awal           → cari  vision:
+   Pilihan: 'fui' (standar biru-putih) ← dipakai sekarang | 'thermal' | 'night' | 'sonar'
+3. Warna tiap mode                 → cari  const VIS
+   Ubah kode warna hex di dalamnya (bg, edge, acc, dst). Contoh acc: '#ff5a24' oranye ← dipakai |
+   '#ff3355' merah | '#ffd23f' kuning | '#5ee7ff' cyan
+4. Font HUD & judul                → cari  --mono / --disp
+   Mono: 'IBM Plex Mono' ← sekarang | 'JetBrains Mono' | 'Space Mono' | 'Share Tech Mono'
+   Judul: 'Barlow' ← sekarang | 'Rajdhani' | 'Oswald' | 'Chakra Petch'
+   (font lain wajib ditambahkan juga di link Google Fonts di <head>)
+5. Jarak mulai memuat detail kota  → cari  loadD:
+   Pilihan: 45000 m ← sekarang | 30000 (lebih ringan) | 70000 (lebih jauh, lebih berat)
+6. Jumlah chunk maksimum di memori → cari  maxChunks:
+   Pilihan: 48 desktop / 20 HP ← sekarang | 80 / 30 (PC kuat) | 24 / 12 (HP lemah)
+7. Lapisan yang aktif saat dibuka  → cari  const LAYERS
+   true = aktif, false = mati (terrain, kontur, bangunan, jalan, namaJalan, air, batas,
+   populasi, panas, poi, keramaian, hujan, warnaFungsi)
+8. Radius pindai default           → cari  scanR:
+   Pilihan: 250 | 500 | 1000 ← sekarang | 2000 | 5000 | 10000 (meter)
+9. Kecepatan rute (perkiraan ETA)  → cari  const SPEED
+   jalan kaki 4.5 | motor 30 | mobil 35 (km/jam)
+10. Daftar kota tombol cepat        → cari  const PRESETS
+11. Naskah tur MISI (teks RX)       → cari  async function runTour
+12. Folder data                     → cari  dataDir:
+   Pilihan: 'data/' ← sekarang | URL lain yang berisi base.dat, dem.dat, p/NN.dat
+
+Kontrol: seret = geser peta | klik kanan + seret (atau Ctrl + seret) = putar & miringkan |
+scroll = zoom | 2 jari = cubit zoom/putar, 2 jari geser vertikal = miringkan |
+klik dua kali = zoom ke titik | Keyboard: WASD/panah geser, Q/E putar, R/F miring, +/- zoom.
+
+Cara menjalankan di VS Code: klik kanan index.html → "Open with Live Server".
+(Membuka file langsung dengan dobel-klik TIDAK bisa, karena data dimuat lewat fetch.)
+Butuh internet hanya untuk Three.js (cdnjs) dan font Google.
+============================================
+-->
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Peta taktis Papua</title>
+<meta name="claude:search" content="Peta taktis 3D interaktif Pulau Papua bergaya layar misi intelijen yang gelap: terrain bergaris kontur, bangunan wireframe, nama jalan, batas provinsi dan kabupaten dari OpenStreetMap, serta populasi. Pengguna memindai area seperti alat detektor, menyapu kategori fasilitas, membuat rute, mengukur jarak, melihat profil elevasi, dan berganti mode termal, malam, atau sonar. Mirip peta komando militer atau HUD film mata-mata.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Barlow:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;
+  --bg:#06080c;--ink:#e8edf6;--dim:#8d99ad;--faint:#4b5668;--acc:#ff5a24;--acc2:#ffb347;
+  --line:rgba(200,214,240,.22);--panel:rgba(6,9,14,.86);
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;   /* GANTI: font HUD → 'IBM Plex Mono' ← dipakai | 'JetBrains Mono' | 'Space Mono' | 'Share Tech Mono' */
+  --disp:'Barlow','Segoe UI',system-ui,sans-serif;                 /* GANTI: font judul → 'Barlow' ← dipakai | 'Rajdhani' | 'Oswald' | 'Chakra Petch' */
+  --safeT:env(safe-area-inset-top,0px);--safeB:env(safe-area-inset-bottom,0px);--safeL:env(safe-area-inset-left,0px);--safeR:env(safe-area-inset-right,0px)}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+body[data-vis=thermal]{--bg:#12061f;--ink:#ffeadb;--dim:#c99ad8;--faint:#6b3f83;--acc:#ffd23f;--acc2:#ff7a2f;--line:rgba(255,150,90,.26);--panel:rgba(22,7,34,.86)}
+body[data-vis=night]{--bg:#010a03;--ink:#d6ffd9;--dim:#63c276;--faint:#2b6a39;--acc:#b8ff6a;--acc2:#6dff8a;--line:rgba(110,255,140,.24);--panel:rgba(1,13,4,.86)}
+body[data-vis=sonar]{--bg:#01060d;--ink:#dcf6ff;--dim:#6eaac6;--faint:#2a5670;--acc:#5ee7ff;--acc2:#2fb8ff;--line:rgba(94,231,255,.24);--panel:rgba(1,9,18,.86)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);overflow:hidden;font:14px/1.45 var(--mono);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+#app{position:fixed;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;contain:strict}
+#fx{position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(0,0,0,.55) 100%),
+  repeating-linear-gradient(0deg,rgba(255,255,255,.022) 0 1px,rgba(0,0,0,0) 1px 3px)}
+/* ---------- labels ---------- */
+.lb{position:absolute;left:0;top:0;white-space:nowrap;font:500 12px/1 var(--mono);letter-spacing:.06em;color:var(--ink);text-transform:uppercase;
+  text-shadow:0 0 3px #000,0 0 6px #000,1px 0 0 rgba(255,40,40,.35),-1px 0 0 rgba(0,200,255,.35);will-change:transform}
+.lb.prov{font:600 15px/1 var(--disp);letter-spacing:.32em;color:var(--ink);opacity:.85}
+.lb.reg{font:500 12px/1 var(--mono);letter-spacing:.18em;color:var(--dim)}
+.lb.city{font-size:13px;font-weight:600}
+.lb.town{font-size:12px}
+.lb.vil{font-size:12px;color:var(--dim);font-weight:500}
+.lb.street{font-size:12px;letter-spacing:.05em;color:#d4def0;font-weight:500}
+.lb.poi{font-size:12px;color:var(--acc2);text-transform:none;letter-spacing:.02em}
+.lb.peak{color:var(--dim);font-size:11.5px}
+.lb.air{color:var(--acc2);font-size:11.5px}
+.lb.water{color:#7fa3e0;font-size:11.5px;font-style:italic;text-transform:none;letter-spacing:.08em}
+.lb.tag{font-size:12px;color:var(--acc);font-weight:600}
+.lb.tag small{display:block;color:var(--ink);font-weight:500;font-size:11px;margin-top:3px;letter-spacing:.08em}
+.lb.mk::before{content:"";position:absolute;left:-5px;top:50%;width:4px;height:4px;margin-top:-2px;background:currentColor;box-shadow:0 0 6px currentColor}
+.lb.lead{padding-left:2px}
+.lb.lead::after{content:"";position:absolute;left:-26px;top:100%;width:26px;height:1px;background:currentColor;transform-origin:100% 0;transform:rotate(-38deg);opacity:.8}
+.lb.meas{color:var(--acc);font-size:12px;font-weight:600}
+/* ---------- HUD ---------- */
+#hud{position:absolute;inset:0;pointer-events:none}
+.cn{position:absolute;width:22px;height:22px;border:1.5px solid rgba(220,230,250,.55)}
+.cn.tl{left:calc(12px + var(--safeL));top:calc(12px + var(--safeT));border-right:0;border-bottom:0}
+.cn.tr{right:calc(12px + var(--safeR));top:calc(12px + var(--safeT));border-left:0;border-bottom:0}
+.cn.bl{left:calc(12px + var(--safeL));bottom:calc(12px + var(--safeB));border-right:0;border-top:0}
+.cn.br{right:calc(12px + var(--safeR));bottom:calc(12px + var(--safeB));border-left:0;border-top:0}
+#src{position:absolute;top:calc(16px + var(--safeT));left:50%;transform:translateX(-50%);font-size:11px;letter-spacing:.08em;color:var(--dim);white-space:nowrap;max-width:70vw;overflow:hidden;text-overflow:ellipsis}
+#hTL{position:absolute;left:calc(30px + var(--safeL));top:calc(28px + var(--safeT))}
+#hTL small{display:block;font-size:11px;letter-spacing:.14em;color:var(--dim)}
+#hTL b{display:block;font:600 22px/1.05 var(--mono);letter-spacing:.04em;text-shadow:1px 0 rgba(255,50,50,.4),-1px 0 rgba(0,190,255,.4)}
+#hLoad{margin-top:10px;display:none}
+#hLoad.on{display:block}
+#hLoad .pc{font:500 34px/1 var(--mono);letter-spacing:.02em}
+#hLoad .pc i{font-style:normal;font-size:15px;color:var(--dim);margin-left:4px}
+#hLoad .bar{width:120px;height:2px;background:var(--line);margin:6px 0 6px}
+#hLoad .bar i{display:block;height:100%;width:0;background:var(--ink)}
+#hLoad dl{display:grid;grid-template-columns:auto auto;gap:1px 12px;margin:0;font-size:11px;color:var(--dim)}
+#hLoad dd{margin:0;color:var(--ink);text-align:right}
+#hTR{position:absolute;right:calc(30px + var(--safeR));top:calc(26px + var(--safeT));text-align:right}
+#hTR .clk{font:500 20px/1 var(--mono)}
+#hTR .clk small{font-size:11px;color:var(--dim);margin-right:6px;letter-spacing:.1em}
+#hLink{display:block;font-size:11px;color:var(--dim);margin-top:4px;letter-spacing:.06em}
+#hStat{margin-top:12px;font-size:11.5px;line-height:1.55;letter-spacing:.06em}
+#hStat div{color:var(--ink)}
+#hStat .a{color:var(--acc)}
+#hAlt{position:absolute;right:calc(24px + var(--safeR));top:34%;height:30%;width:40px;font-size:10.5px;color:var(--dim)}
+#hAlt .ax{position:absolute;right:0;top:0;bottom:0;width:1px;background:var(--line)}
+#hAlt .tk{position:absolute;right:0;width:6px;height:1px;background:var(--dim)}
+#hAlt .tl{position:absolute;right:9px;transform:translateY(-50%);white-space:nowrap}
+#hAlt .cap{position:absolute;right:-2px;top:-18px;letter-spacing:.12em}
+#hAlt .mk{position:absolute;right:0;width:12px;height:0;border-top:1.5px solid var(--acc);transition:top .2s}
+#hAlt .mk::after{content:"";position:absolute;right:12px;top:-4px;border:4px solid transparent;border-right-color:var(--acc)}
+#hWp{position:absolute;left:calc(30px + var(--safeL));bottom:calc(30px + var(--safeB));font-size:11px;color:var(--dim);max-width:360px}
+#hWp small{letter-spacing:.14em}
+#hWp ol{list-style:none;margin:4px 0 0;padding:0}
+#hWp li{display:grid;grid-template-columns:52px minmax(0,1fr) 44px;gap:8px;line-height:1.5}
+#hWp li span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+#hWp li em{font-style:normal;text-align:right}
+#hWp li.cur em{color:var(--acc)}
+#hRx{position:absolute;left:50%;bottom:calc(24px + var(--safeB));transform:translateX(-50%);display:flex;gap:10px;align-items:center;font-size:13.5px;max-width:min(760px,64vw);white-space:nowrap}
+#hRx span{color:var(--dim);font-size:11px;letter-spacing:.1em;border-right:1px solid var(--line);padding-right:10px}
+#rx{font-style:normal;overflow:hidden;text-overflow:ellipsis;background:rgba(0,0,0,.35);padding:2px 6px}
+#hBR{position:absolute;right:calc(30px + var(--safeR));bottom:calc(28px + var(--safeB));display:flex;gap:16px;align-items:flex-end}
+#hBR span{display:flex;flex-direction:column;align-items:flex-end}
+#hBR small{font-size:10.5px;color:var(--dim);letter-spacing:.12em}
+#hBR b{font:500 17px/1.1 var(--mono)}
+#hBR b.acc{color:var(--acc)}
+/* ---------- UI ---------- */
+#ui{position:absolute;inset:0;pointer-events:none}
+#ui>*{pointer-events:auto}
+.btn{appearance:none;background:rgba(5,8,12,.7);border:1px solid var(--line);color:var(--ink);padding:7px 10px;min-height:36px;cursor:pointer;letter-spacing:.08em;font-size:12px;text-transform:uppercase;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.btn:hover{border-color:var(--dim)}
+.btn[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:rgba(255,90,36,.08)}
+body[data-vis=thermal] .btn[aria-pressed=true]{background:rgba(255,210,63,.08)}
+body[data-vis=night] .btn[aria-pressed=true]{background:rgba(184,255,106,.08)}
+body[data-vis=sonar] .btn[aria-pressed=true]{background:rgba(94,231,255,.08)}
+.btn:focus-visible,.chip:focus-visible,#q:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.btn svg{width:15px;height:15px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6}
+#tools{position:absolute;left:calc(24px + var(--safeL));top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px}
+#tools .sep{height:1px;background:var(--line);margin:4px 0}
+#search{position:absolute;top:calc(40px + var(--safeT));left:50%;transform:translateX(-50%);width:min(440px,40vw)}
+#q{width:100%;background:rgba(5,8,12,.78);border:1px solid var(--line);padding:8px 12px 8px 34px;font-size:16px;letter-spacing:.02em;outline:none;border-radius:0}
+#search svg{position:absolute;left:10px;top:11px;width:16px;height:16px;stroke:var(--dim);fill:none;stroke-width:1.6}
+#sres{list-style:none;margin:0;padding:0;background:var(--panel);border:1px solid var(--line);border-top:0;max-height:50vh;overflow:auto;display:none}
+#sres.on{display:block}
+#sres li{padding:8px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid rgba(255,255,255,.04)}
+#sres li:hover,#sres li.on{background:rgba(255,255,255,.06)}
+#sres li b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sres li small{color:var(--dim);white-space:nowrap;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+#presets{position:absolute;top:calc(84px + var(--safeT));left:50%;transform:translateX(-50%);display:flex;gap:4px;max-width:min(760px,62vw);overflow-x:auto;scrollbar-width:none}
+#presets::-webkit-scrollbar{display:none}
+.chip{appearance:none;flex:none;background:rgba(5,8,12,.62);border:1px solid var(--line);color:var(--dim);padding:4px 9px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;min-height:28px}
+.chip:hover{color:var(--ink)}
+.chip[aria-pressed=true]{color:var(--acc);border-color:var(--acc)}
+#panel{position:absolute;right:calc(84px + var(--safeR));top:calc(150px + var(--safeT));bottom:calc(92px + var(--safeB));width:min(400px,34vw);display:none;flex-direction:column;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#panel.on{display:flex}
+#pHead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:12px 14px 10px;border-bottom:1px solid var(--line)}
+#pHead small{display:block;color:var(--acc);font-size:11px;letter-spacing:.2em}
+#pHead h2{margin:3px 0 0;font:600 21px/1.08 var(--disp);letter-spacing:.06em;text-transform:uppercase}
+#pHead p{margin:4px 0 0;color:var(--dim);font-size:12px}
+#pX{flex:none;width:36px;height:36px;justify-content:center;padding:0}
+#pBody{overflow:auto;padding:10px 14px 16px;flex:1;-webkit-overflow-scrolling:touch}
+#pBody h3{font-size:11px;letter-spacing:.18em;color:var(--dim);margin:16px 0 6px;font-weight:500;text-transform:uppercase}
+#pBody h3:first-child{margin-top:4px}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;font-size:13px}
+.kv dt{color:var(--dim)}
+.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.big{display:flex;gap:18px;flex-wrap:wrap;margin:6px 0 2px}
+.big div{display:flex;flex-direction:column}
+.big b{font:600 28px/1 var(--mono);letter-spacing:-.01em}
+.big b.acc{color:var(--acc)}
+.big small{font-size:11px;color:var(--dim);letter-spacing:.12em;margin-top:4px;text-transform:uppercase}
+.bars{display:grid;gap:5px;font-size:13px}
+.bar{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) auto;gap:8px;align-items:center}
+.bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar i{display:block;height:7px;background:var(--line);position:relative}
+.bar i u{position:absolute;inset:0 auto 0 0;background:var(--ink)}
+.bar.hi i u{background:var(--acc)}
+.bar b{font-weight:500;font-variant-numeric:tabular-nums;text-align:right;min-width:3ch}
+.list{list-style:none;margin:0;padding:0;font-size:13px}
+.list li{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+.list li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list li em{font-style:normal;color:var(--dim);white-space:nowrap}
+.note{font-size:12.5px;color:var(--dim);margin-top:10px;line-height:1.5}
+.rowbtn{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 8px}
+.rowbtn .chip{min-height:32px}
+.tag{display:inline-block;border:1px solid var(--acc);color:var(--acc);padding:3px 8px;font-size:11px;letter-spacing:.14em;margin:2px 4px 2px 0;text-transform:uppercase}
+.tag.w{border-color:var(--line);color:var(--ink)}
+a{color:var(--acc)}
+.prof{width:100%;height:180px;display:block}
+.radar{width:100%;max-width:300px;height:auto;display:block;margin:4px auto}
+.lay{display:grid;grid-template-columns:1fr;gap:2px}
+.lay label{display:flex;align-items:center;gap:10px;padding:6px 2px;cursor:pointer;font-size:13px}
+.lay input{width:18px;height:18px;accent-color:var(--acc)}
+.lay label small{margin-left:auto;color:var(--dim);font-size:11px}
+input[type=range]{width:100%;accent-color:var(--acc)}
+#tip{position:absolute;left:50%;top:calc(126px + var(--safeT));transform:translateX(-50%);font-size:12px;color:var(--acc);letter-spacing:.08em;background:rgba(0,0,0,.5);padding:4px 10px;display:none;white-space:nowrap}
+#tip.on{display:block}
+#help{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.6)}
+#help.on{display:flex}
+#help>div{background:var(--panel);border:1px solid var(--line);padding:20px 24px;max-width:560px;width:calc(100% - 32px);max-height:80vh;overflow:auto}
+#help h2{font:600 22px/1.1 var(--disp);letter-spacing:.12em;margin:0 0 10px;text-transform:uppercase}
+#help p,#help li{font-size:13px;color:var(--ink)}
+#help ul{padding-left:18px}
+/* ---------- boot ---------- */
+#boot{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 35%,#1a140e 0%,#07080b 62%);z-index:5;transition:opacity 1s}
+#boot.off{opacity:0;pointer-events:none}
+#boot .in{text-align:center;padding:24px;width:min(560px,100%)}
+#boot .op{display:flex;justify-content:space-between;font-size:11px;color:#9aa3b2;letter-spacing:.12em;border-bottom:1px solid rgba(255,255,255,.12);padding-bottom:8px;margin-bottom:34px}
+#boot .op b{color:#e9edf5;font-weight:500}
+#boot h1{font:500 clamp(30px,6vw,46px)/1.05 var(--disp);letter-spacing:.42em;margin:0 0 6px;padding-left:.42em;color:#eef1f6}
+#boot .sub{font-size:12px;letter-spacing:.34em;color:#9aa3b2;margin-bottom:30px}
+#boot .src{display:flex;flex-direction:column;gap:10px;align-items:center;font:500 17px/1.2 var(--disp);letter-spacing:.08em;color:#dfe4ec}
+#boot .src i{font-style:normal;color:#6c7380;font-size:13px}
+#boot .obj{margin-top:30px;padding-top:12px;border-top:1px solid rgba(255,255,255,.12);font-size:12px;letter-spacing:.3em;color:#ff6a3a}
+#boot .prog{margin:22px auto 0;width:240px;height:2px;background:rgba(255,255,255,.12)}
+#boot .prog i{display:block;height:100%;width:0;background:#ff6a3a;transition:width .2s}
+#boot .st{margin-top:10px;font-size:12px;color:#9aa3b2;letter-spacing:.08em;min-height:1.5em}
+#boot .err{color:#ff7b6b;letter-spacing:.02em;line-height:1.5}
+/* ---------- responsive ---------- */
+@media (pointer:coarse){.btn{min-height:44px;min-width:44px}.chip{min-height:36px}}
+@media (max-width:760px){
+  #src{display:none}
+  #hTL{left:calc(18px + var(--safeL));top:calc(18px + var(--safeT))}
+  #hTL b{font-size:17px}
+  #hTR{right:calc(18px + var(--safeR));top:calc(18px + var(--safeT))}
+  #hTR .clk{font-size:15px}
+  #hStat{display:none}
+  #hAlt{display:none}
+  #hWp{display:none}
+  #hWp.route{display:block;bottom:calc(176px + var(--safeB));left:calc(14px + var(--safeL));max-width:calc(100% - 28px);background:rgba(0,0,0,.45);padding:4px 6px}
+  #search{top:calc(64px + var(--safeT));width:calc(100% - 28px)}
+  #presets{top:calc(110px + var(--safeT));max-width:calc(100% - 28px);left:14px;transform:none}
+  #tools{left:0;right:0;top:auto;bottom:calc(52px + var(--safeB));transform:none;flex-direction:row;overflow-x:auto;padding:0 12px;scrollbar-width:none}
+  #tools::-webkit-scrollbar{display:none}
+  #tools .sep{width:1px;height:auto;margin:0 4px}
+  #tools .btn span{display:none}
+  #hRx{bottom:calc(112px + var(--safeB));font-size:12.5px;max-width:calc(100% - 24px)}
+  #hBR{right:calc(16px + var(--safeR));bottom:calc(14px + var(--safeB));gap:12px}
+  #hBR b{font-size:14px}
+  #panel{left:0;right:0;width:auto;top:auto;bottom:calc(100px + var(--safeB));max-height:52vh;border-left:0;border-right:0}
+  #tip{top:calc(150px + var(--safeT))}
+  .cn{display:none}
+}
+@media (prefers-reduced-motion:reduce){#boot{transition:none}#hAlt .mk{transition:none}}
+</style>
+</head>
+<body data-vis="fui">
+<div id="app">
+  <canvas id="gl" tabindex="0" aria-label="Peta 3D Pulau Papua"></canvas>
+  <div id="labels"></div>
+  <div id="fx"></div>
+  <div id="hud">
+    <i class="cn tl"></i><i class="cn tr"></i><i class="cn bl"></i><i class="cn br"></i>
+    <div id="src">■ SRC OPENSTREETMAP CONTRIBUTORS (ODbL) / MAPZEN TERRAIN TILES (SRTM, ETOPO1) / KONTUR POPULATION 400M</div>
+    <div id="hTL"><small id="hMode">AREA</small><b id="hCode">PPA-000</b>
+      <div id="hLoad"><div class="pc"><span id="lPc">000</span><i>%</i></div><div class="bar"><i id="lBar"></i></div>
+        <dl><dt>TILE</dt><dd id="lTile">0/0</dd><dt>SEG</dt><dd id="lSeg">0</dd><dt>LEVEL</dt><dd id="lLvl">0 M</dd><dt>FRONT</dt><dd id="lFr">0 KM</dd></dl></div>
+    </div>
+    <div id="hTR"><div class="clk"><small>WIT</small><span id="hClock">--:--:--</span></div><span id="hLink">FR 00000 LINK 0/0</span><div id="hStat"></div></div>
+    <div id="hAlt"></div>
+    <div id="hWp"><small>WAYPOINTS</small><ol id="wpList"></ol></div>
+    <div id="hRx"><span>■ RX</span><em id="rx">Menyiapkan peta…</em></div>
+    <div id="hBR"><span><small>RNG</small><b id="hRng">0 KM</b></span><span><small>TLT</small><b id="hTlt">00</b></span><span><small>HDG</small><b id="hHdg" class="acc">000</b></span></div>
+  </div>
+  <div id="ui">
+    <div id="search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+      <input id="q" type="search" placeholder="Cari kota, jalan, gedung…" autocomplete="off" spellcheck="false" aria-label="Cari lokasi">
+      <ul id="sres" role="listbox"></ul></div>
+    <div id="presets" role="toolbar" aria-label="Kota cepat"></div>
+    <div id="tools" role="toolbar" aria-label="Alat detektor">
+      <button class="btn" id="tInfo" aria-pressed="true" title="Info: klik bangunan, fasilitas, atau titik mana pun"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg><span>Info</span></button>
+      <button class="btn" id="tScan" aria-pressed="false" title="Pindai: detektor radius di titik yang diklik"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12 18 6"/></svg><span>Pindai</span></button>
+      <button class="btn" id="tSweep" aria-pressed="false" title="Sapu: hitung & sorot satu kategori fasilitas se-Papua"><svg viewBox="0 0 24 24"><path d="M5 20V12M9 20V6M13 20v-9M17 20V4M21 20v-6"/></svg><span>Sapu</span></button>
+      <button class="btn" id="tRoute" aria-pressed="false" title="Rute: klik titik awal lalu tujuan"><svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8 17c6-1 2-9 8-10"/></svg><span>Rute</span></button>
+      <button class="btn" id="tMeas" aria-pressed="false" title="Ukur jarak & luas"><svg viewBox="0 0 24 24"><path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/></svg><span>Ukur</span></button>
+      <button class="btn" id="tProf" aria-pressed="false" title="Profil elevasi A ke B"><svg viewBox="0 0 24 24"><path d="M2 19 8 9l4 6 3-4 7 8z"/></svg><span>Profil</span></button>
+      <i class="sep"></i>
+      <button class="btn" id="tLay" aria-pressed="false" title="Lapisan & mode penglihatan"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg><span>Lapisan</span></button>
+      <button class="btn" id="tVis" aria-pressed="false" title="Ganti mode penglihatan (V)"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span id="tVisL">Standar</span></button>
+      <button class="btn" id="tTour" aria-pressed="false" title="Misi: tur briefing otomatis"><svg viewBox="0 0 24 24"><path d="M5 3v18M5 4h12l-3 4 3 4H5"/></svg><span>Misi</span></button>
+      <button class="btn" id="tHelp" aria-pressed="false" title="Bantuan kontrol"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7M12 17v.5"/></svg><span>Bantuan</span></button>
+    </div>
+    <div id="tip"></div>
+    <section id="panel" aria-live="polite"><div id="pHead"><div><small id="pKick">DETEKTOR</small><h2 id="pTitle">-</h2><p id="pSub"></p></div>
+      <button class="btn" id="pX" aria-label="Tutup panel"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div id="pBody"></div></section>
+    <div id="help" role="dialog" aria-modal="true" aria-labelledby="helpT"><div>
+      <h2 id="helpT">Kontrol peta</h2>
+      <ul>
+        <li><b>Geser</b>: seret dengan mouse / 1 jari.</li>
+        <li><b>Putar & miringkan</b>: klik kanan + seret, atau Ctrl + seret. Di HP: 2 jari diputar, 2 jari digeser naik-turun untuk miring.</li>
+        <li><b>Zoom</b>: scroll / cubit 2 jari / klik dua kali.</li>
+        <li><b>Keyboard</b>: WASD atau panah = geser, Q/E = putar, R/F = miring, +/− = zoom, V = mode penglihatan, Esc = tutup.</li>
+        <li><b>Info</b>: klik bangunan, label, atau titik mana pun untuk dosier lengkap.</li>
+        <li><b>Pindai</b>: klik titik → detektor menghitung bangunan, jalan, fasilitas, populasi, elevasi dalam radius.</li>
+        <li><b>Sapu</b>: pilih kategori (sekolah, gereja, RS…) → semua lokasinya di Pulau Papua disorot & diperingkat.</li>
+        <li><b>Rute</b>: klik titik awal lalu tujuan → jalur lewat jaringan jalan OSM + daftar jalan yang dilewati.</li>
+      </ul>
+      <p class="note">Detail bangunan & nama jalan muncul setelah memperbesar ke sebuah kota (±40 km). Data: © kontributor OpenStreetMap (ODbL), Mapzen Terrain Tiles di AWS, Kontur Population (CC BY 4.0). Tinggi bangunan tanpa tag OSM adalah perkiraan.</p>
+      <button class="btn" id="helpX">Tutup</button></div></div>
+  </div>
+  <div id="boot"><div class="in">
+    <div class="op"><span>OPERATOR // DETEKTOR<br>LINK <b id="bLink">STANDBY</b></span><span style="text-align:right">WIT <b id="bClk">--:--:--</b><br>TGT // PULAU PAPUA</span></div>
+    <h1>PAPUA RECON</h1>
+    <div class="sub">PETA TAKTIS PULAU PAPUA</div>
+    <div class="src"><span>OpenStreetMap</span><i>×</i><span>Mapzen Terrain</span><i>×</i><span>Kontur Population</span></div>
+    <div class="obj">OBJECTIVE : PETAKAN PAPUA</div>
+    <div class="prog"><i id="bBar"></i></div>
+    <div class="st" id="bSt">Memuat Three.js…</div>
+  </div></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+'use strict';
+/* =====================================================================
+   0. KONFIGURASI  (bagian yang paling sering diubah)
+   ===================================================================== */
+const MOBILE = matchMedia('(pointer:coarse)').matches || innerWidth < 760;
+const CFG = {
+  dataDir: 'data/',                 // GANTI: folder data → 'data/' ← dipakai
+  exag: 2,                          // GANTI: pembesaran relief → 1 | 1.5 | 2 ← dipakai | 3
+  vision: 'fui',                    // GANTI: mode awal → 'fui' ← dipakai | 'thermal' | 'night' | 'sonar'
+  loadD: 45000,                     // GANTI: mulai muat detail kota (meter jarak kamera) → 30000 | 45000 ← | 70000
+  maxChunks: MOBILE ? 20 : 48,      // GANTI: chunk maks di memori → 12/24 (lemah) | 20/48 ← | 30/80 (kuat)
+  scanR: 1000,                      // GANTI: radius pindai default (m) → 250 | 500 | 1000 ← | 2000 | 5000 | 10000
+  pixelRatio: MOBILE ? 1.5 : 2,     // GANTI: ketajaman → 1 (ringan) | 1.5 | 2 ← desktop
+  crowd: MOBILE ? 1200 : 3500,      // GANTI: jumlah partikel keramaian simulasi → 0 (mati) | 1200 | 3500 ←
+};
+const LAYERS = {                    // GANTI: lapisan aktif saat dibuka (true/false)
+  terrain: true, kontur: true, bangunan: true, jalan: true, namaJalan: true, air: true, batas: true,
+  populasi: true, panas: true, poi: true, keramaian: !MOBILE, hujan: true, warnaFungsi: false,
+};
+const SPEED = { kaki: 4.5, motor: 30, mobil: 35 };   // GANTI: kecepatan rata-rata (km/jam) untuk perkiraan ETA
+const PRESETS = ['Jayapura','Sentani','Sorong','Manokwari','Merauke','Timika','Nabire','Wamena','Biak','Serui','Fakfak','Waisai','Agats','Bintuni','Port Moresby','Lae','Mount Hagen','Madang','Wewak','Goroka','Vanimo','Daru','Alotau']; // GANTI: tombol kota cepat
+/* Warna tiap mode penglihatan.  GANTI: kode hex di bawah (bg latar, land daratan, cont kontur, edge garis bangunan, acc aksen, dst.) */
+const VIS = {
+  fui:     {name:'Standar', bg:'#06080c', land:'#0b0f16', cont:'#2e4263', cidx:'#5f7cad', sea:'#05070b', seaL:'#1a2a44', face:'#080b11', edge:'#c9d6ee', road:'#61779f', road2:'#d6e1f7', water:'#4d70ad', coast:'#a5b9df', bnd:'#8c9ab6', acc:'#ff5a24', heat:'#ff3a1c', pop:'#c9d4e8', poi:'#ffb347', crowd:'#e6eeff', beam:'#f0f4ff'},
+  thermal: {name:'Termal',  bg:'#12061f', land:'#1a0a2c', cont:'#3a1a58', cidx:'#5c2a7e', sea:'#0d0419', seaL:'#2a1450', face:'#1a0830', edge:'#ff8f45', road:'#ff5c1a', road2:'#ffd84d', water:'#4a2a8a', coast:'#9c55c8', bnd:'#a46ccc', acc:'#ffe15a', heat:'#ffb21c', pop:'#ffcf7a', poi:'#fff0a0', crowd:'#ffd65e', beam:'#fff3c4'},
+  night:   {name:'Malam',   bg:'#010a03', land:'#021306', cont:'#0d4a1b', cidx:'#1f8a37', sea:'#010703', seaL:'#0a3314', face:'#021006', edge:'#7dff94', road:'#2fae4b', road2:'#b4ff9e', water:'#1f9a6a', coast:'#7cf59a', bnd:'#4fd16c', acc:'#c4ff6a', heat:'#9dff4a', pop:'#a6ffb5', poi:'#e4ff8a', crowd:'#c8ffc2', beam:'#e8ffe0'},
+  sonar:   {name:'Sonar',   bg:'#01060d', land:'#06141f', cont:'#0f3a57', cidx:'#1d6c96', sea:'#021627', seaL:'#1aa6d6', face:'#04101a', edge:'#88dcff', road:'#2f87b8', road2:'#bdefff', water:'#39c6ff', coast:'#9ff0ff', bnd:'#4fa6cc', acc:'#5ee7ff', heat:'#2fd0ff', pop:'#9ddfff', poi:'#c7f6ff', crowd:'#d2f5ff', beam:'#e0fbff'},
+};
+const VIS_ORDER = ['fui','thermal','night','sonar'];
+
+/* =====================================================================
+   1. UTIL
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const fmt = (n, d = 0) => Number(n).toLocaleString('id-ID', {maximumFractionDigits: d, minimumFractionDigits: d});
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = (n, w) => String(Math.round(n)).padStart(w, '0');
+function fmtDist(m) { return m < 1000 ? fmt(m) + ' M' : fmt(m / 1000, m < 10000 ? 2 : 1) + ' KM'; }
+function fmtArea(m2) { return m2 < 1e5 ? fmt(m2) + ' m²' : fmt(m2 / 1e6, m2 < 1e7 ? 2 : 1) + ' km²'; }
+function fmtDur(h) { const m = Math.round(h * 60); return m < 60 ? m + ' mnt' : Math.floor(m / 60) + ' j ' + pad(m % 60, 2) + ' mnt'; }
+const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\bjalan\b/g, 'jl').replace(/\bjl\./g, 'jl').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const DIRS = ['U','TL','T','TG','S','BD','B','BL'];
+const dirName = brg => DIRS[Math.round(((brg % 360) + 360) % 360 / 45) % 8];
+function store(k, v) { try { localStorage.setItem('petaPapua.' + k, JSON.stringify(v)); } catch (e) {} }
+function recall(k, d) { try { const v = localStorage.getItem('petaPapua.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+
+/* =====================================================================
+   2. PROYEKSI (harus sama dengan tools/build.py)
+   ===================================================================== */
+const R = 6378137, LON0 = 140, LAT0 = -4, K = Math.cos(4 * D2R), Q = 0.25, QB = 5;
+const MX0 = R * LON0 * D2R, MY0 = R * Math.log(Math.tan(Math.PI / 4 + LAT0 * D2R / 2));
+const PIR = Math.PI * R, W2 = 2 * Math.PI * R;
+function proj(lon, lat) { return [(R * lon * D2R - MX0) * K, (R * Math.log(Math.tan(Math.PI / 4 + lat * D2R / 2)) - MY0) * K]; }
+function unproj(x, y) { const mx = x / K + MX0, my = y / K + MY0; return [mx / R * R2D, (2 * Math.atan(Math.exp(my / R)) - Math.PI / 2) * R2D]; }
+const TXs = tx => (tx / 4096 * W2 - PIR - MX0) * K;     // tile x -> scene x (west edge)
+const TYs = ty => (PIR - ty / 4096 * W2 - MY0) * K;     // tile y -> scene y (north edge)
+const tileX = x => Math.floor((x / K + MX0 + PIR) / W2 * 4096);
+const tileY = y => Math.floor((PIR - (y / K + MY0)) / W2 * 4096);
+const trueScale = y => { const lat = unproj(0, y)[1]; return Math.cos(lat * D2R) / K; }; // scene m -> true m
+function hav(lon1, lat1, lon2, lat2) { const a = Math.sin((lat2 - lat1) * D2R / 2) ** 2 + Math.cos(lat1 * D2R) * Math.cos(lat2 * D2R) * Math.sin((lon2 - lon1) * D2R / 2) ** 2; return 2 * 6371008.8 * Math.asin(Math.sqrt(a)); }
+function sceneDist(x1, y1, x2, y2) { const a = unproj(x1, y1), b = unproj(x2, y2); return hav(a[0], a[1], b[0], b[1]); }
+function bearing(x1, y1, x2, y2) { return ((Math.atan2(x2 - x1, y2 - y1) * R2D) + 360) % 360; }
+function toUTM(lat, lon) {
+  const zone = Math.floor((lon + 180) / 6) + 1, a = 6378137, f = 1 / 298.257223563, k0 = 0.9996;
+  const e2 = f * (2 - f), ep2 = e2 / (1 - e2), phi = lat * D2R, lam = lon * D2R, lam0 = ((zone - 1) * 6 - 180 + 3) * D2R;
+  const sp = Math.sin(phi), cp = Math.cos(phi), tp = Math.tan(phi);
+  const N = a / Math.sqrt(1 - e2 * sp * sp), T = tp * tp, C = ep2 * cp * cp, A = cp * (lam - lam0);
+  const M = a * ((1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * e2 ** 3 / 256) * phi - (3 * e2 / 8 + 3 * e2 * e2 / 32 + 45 * e2 ** 3 / 1024) * Math.sin(2 * phi) + (15 * e2 * e2 / 256 + 45 * e2 ** 3 / 1024) * Math.sin(4 * phi) - (35 * e2 ** 3 / 3072) * Math.sin(6 * phi));
+  const E = k0 * N * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * ep2) * A ** 5 / 120) + 500000;
+  let Nn = k0 * (M + N * tp * (A * A / 2 + (5 - T + 9 * C + 4 * C * C) * A ** 4 / 24 + (61 - 58 * T + T * T + 600 * C - 330 * ep2) * A ** 6 / 720));
+  if (lat < 0) Nn += 10000000;
+  return zone + 'CDEFGHJKLMNPQRSTUVWXX'[Math.floor((lat + 80) / 8)] + ' ' + Math.round(E) + 'E ' + Math.round(Nn) + 'N';
+}
+function dms(v, pos, neg) { const s = v < 0 ? neg : pos; v = Math.abs(v); const d = Math.floor(v), m = Math.floor((v - d) * 60), sec = ((v - d) * 60 - m) * 60; return d + '°' + pad(m, 2) + '′' + sec.toFixed(1).padStart(4, '0') + '″' + s; }
+
+/* =====================================================================
+   3. MEMUAT DATA
+   ===================================================================== */
+const NET = { bytes: 0 };
+async function fetchBytes(url, onProg) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(url + ' → HTTP ' + r.status);
+  const total = +r.headers.get('content-length') || 0;
+  if (!r.body || !r.body.getReader) { const b = new Uint8Array(await r.arrayBuffer()); NET.bytes += b.length; onProg && onProg(b.length, total); return b; }
+  const rd = r.body.getReader(), parts = []; let n = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; NET.bytes += value.length; onProg && onProg(n, total); }
+  const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+let pakoP = null;
+function loadPako() {
+  return pakoP || (pakoP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); }));
+}
+async function gunzip(u8) {
+  if (!(u8[0] === 0x1f && u8[1] === 0x8b)) return u8;
+  if (typeof DecompressionStream !== 'undefined') {
+    const s = new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Uint8Array(await new Response(s).arrayBuffer());
+  }
+  await loadPako();
+  return window.pako.ungzip(u8);
+}
+
+/* =====================================================================
+   4. THREE.JS: renderer, uniform bersama, shader
+   ===================================================================== */
+if (!window.THREE) { $('bSt').innerHTML = '<span class="err">Three.js gagal dimuat. Periksa koneksi internet lalu muat ulang.</span>'; throw new Error('three missing'); }
+const canvas = $('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, CFG.pixelRatio));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 1, 1e7);
+let VW = 1, VH = 1;
+function resize() { VW = innerWidth; VH = innerHeight; renderer.setSize(VW, VH, false); camera.aspect = VW / VH; camera.updateProjectionMatrix(); dirty = 2; }
+let dirty = 2;
+
+const col = h => new THREE.Color(h);
+const U = {
+  uExag: { value: CFG.exag }, uTime: { value: 0 }, uCamD: { value: 1e6 }, uLift: { value: 1 }, uSonar: { value: 0 },
+  uFogN: { value: 1e6 }, uFogF: { value: 1e7 }, uEdgeN: { value: 6000 }, uEdgeF: { value: 26000 },
+  uCont: { value: 250 }, uContOn: { value: 1 }, uHeatOn: { value: 1 }, uClassify: { value: 0 },
+  uMask: { value: null }, uMaskT: { value: new THREE.Vector4() },
+  uHeatG: { value: null }, uHeatGT: { value: new THREE.Vector4() }, uHeatL: { value: null }, uHeatLT: { value: new THREE.Vector4(0, -9, 0, -9) },
+  uScan: { value: new THREE.Vector4(0, 0, 0, 0) }, uScanR: { value: 0 }, uSel: { value: new THREE.Vector2(-1, -1) },
+  uPopH: { value: 1 }, uBeamH: { value: 1 }, uReveal: { value: 1e9 }, uRouteW: { value: 4 }, uPR: { value: renderer.getPixelRatio() },
+};
+for (const k of ['bg','land','cont','cidx','sea','seaL','face','edge','road','road2','water','coast','bnd','acc','heat','pop','poi','crowd','beam']) U['c_' + k] = { value: col(VIS.fui[k]) };
+
+const GL_FOG = `
+uniform vec3 c_bg; uniform float uFogN; uniform float uFogF; varying float vD;
+vec3 fogit(vec3 c){ return mix(c, c_bg, smoothstep(uFogN, uFogF, vD)); }
+float fogA(){ return 1.0 - smoothstep(uFogN, uFogF, vD); }`;
+const GL_MASK = `
+uniform sampler2D uMask; uniform vec4 uMaskT;
+vec4 maskAt(vec2 w){ return texture2D(uMask, vec2(w.x * uMaskT.x + uMaskT.y, w.y * uMaskT.z + uMaskT.w)); }`;
+const GL_HEAT = `
+uniform sampler2D uHeatG; uniform vec4 uHeatGT; uniform sampler2D uHeatL; uniform vec4 uHeatLT;
+float heatAt(vec2 w){
+  vec2 l = vec2(w.x * uHeatLT.x + uHeatLT.y, w.y * uHeatLT.z + uHeatLT.w);
+  if (l.x > 0.0 && l.x < 1.0 && l.y > 0.0 && l.y < 1.0) return texture2D(uHeatL, l).r;
+  return texture2D(uHeatG, vec2(w.x * uHeatGT.x + uHeatGT.y, w.y * uHeatGT.z + uHeatGT.w)).r;
+}`;
+const GL_SCAN = `
+uniform vec4 uScan; uniform float uScanR;
+float scanIn(vec2 w){ return uScan.w * (1.0 - step(uScan.z, distance(w, uScan.xy))); }`;
+
+const terrainVS = `
+attribute float aElev; attribute vec2 aGrad;
+uniform float uExag; uniform float uSonar;
+varying float vE; varying vec2 vG; varying vec3 vW; varying float vD;
+void main(){
+  float e = aElev;
+  float z = (uSonar > 0.5 ? e * 0.22 : max(e, 0.0)) * uExag + position.z;
+  vec4 w = modelMatrix * vec4(position.xy, z, 1.0);
+  vW = w.xyz; vE = e; vG = aGrad; vD = distance(w.xyz, cameraPosition);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+const terrainFS = `
+uniform vec3 c_land; uniform vec3 c_cont; uniform vec3 c_cidx; uniform vec3 c_sea; uniform vec3 c_seaL; uniform vec3 c_heat; uniform vec3 c_acc;
+uniform float uExag; uniform float uSonar; uniform float uCont; uniform float uContOn; uniform float uHeatOn; uniform float uMaskOn;
+varying float vE; varying vec2 vG; varying vec3 vW;
+${GL_FOG}${GL_MASK}${GL_HEAT}${GL_SCAN}
+float cline(float v, float w){ return 1.0 - smoothstep(0.0, 1.25, abs(fract(v - 0.5) - 0.5) / max(w, 1e-5)); }
+void main(){
+  if (uMaskOn > 0.5 && maskAt(vW.xy).r > 0.5) discard;
+  float ex = uSonar > 0.5 ? uExag * 0.22 : uExag;
+  vec3 n = normalize(vec3(-vG.x * ex, -vG.y * ex, 1.0));
+  float sh = clamp(dot(n, normalize(vec3(-0.45, 0.55, 0.72))), 0.0, 1.0);
+  float e = vE;
+  bool sea = e <= 0.0;
+  vec3 col = sea && uSonar < 0.5 ? c_sea : (sea ? c_sea * (0.6 + 0.9 * sh) : c_land * (0.45 + 1.05 * sh));
+  if (uContOn > 0.5 && (!sea || uSonar > 0.5)) {
+    float iv = sea ? max(uCont, 100.0) * 2.0 : uCont;
+    float c1 = e / iv; float w1 = fwidth(c1);
+    float c5 = e / (iv * 5.0); float w5 = fwidth(c5);
+    float dens = clamp(1.2 - w1 * 2.2, 0.0, 1.0);
+    vec3 lc = sea ? c_seaL : c_cont; vec3 lc5 = sea ? c_seaL * 1.5 : c_cidx;
+    col = mix(col, lc, cline(c1, w1) * 0.7 * dens);
+    col = mix(col, lc5, cline(c5, w5) * 0.85);
+  }
+  if (uHeatOn > 0.5) { float h = smoothstep(0.42, 1.0, heatAt(vW.xy)); col += c_heat * h * h * 0.75; }
+  float sd = distance(vW.xy, uScan.xy); float fw = fwidth(sd) * 1.6;
+  col = mix(col, c_acc * 0.55, scanIn(vW.xy) * 0.22);
+  col += c_acc * uScan.w * (1.0 - smoothstep(0.0, fw, abs(sd - uScan.z))) * 0.9;
+  col += vec3(1.0) * uScan.w * (1.0 - smoothstep(0.0, max(fw * 2.0, uScan.z * 0.02), abs(sd - uScanR))) * 0.6 * step(uScanR, uScan.z);
+  gl_FragColor = vec4(fogit(col), 1.0);
+}`;
+function terrainMat(maskOn) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uExag: U.uExag, uSonar: U.uSonar, uCont: U.uCont, uContOn: U.uContOn, uHeatOn: U.uHeatOn, uMaskOn: { value: maskOn ? 1 : 0 },
+      uMask: U.uMask, uMaskT: U.uMaskT, uHeatG: U.uHeatG, uHeatGT: U.uHeatGT, uHeatL: U.uHeatL, uHeatLT: U.uHeatLT, uScan: U.uScan, uScanR: U.uScanR,
+      c_land: U.c_land, c_cont: U.c_cont, c_cidx: U.c_cidx, c_sea: U.c_sea, c_seaL: U.c_seaL, c_heat: U.c_heat, c_acc: U.c_acc, c_bg: U.c_bg, uFogN: U.uFogN, uFogF: U.uFogF },
+    vertexShader: terrainVS, fragmentShader: terrainFS, extensions: { derivatives: true },
+    polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2,
+  });
+}
+/* Garis umum: jalan, sungai, pantai, batas.  defines: ROAD (warna per kelas), DASH (putus-putus), MASK (dibuang di area chunk) */
+const lineVS = `
+attribute float aElev; attribute float aC; attribute float aDist;
+uniform float uExag; uniform float uLift; uniform float uSonar; uniform float uLiftK; uniform vec3 cA; uniform vec3 cB;
+varying vec3 vCol; varying float vA; varying vec3 vW; varying float vD; varying float vDist;
+void main(){
+  float z = (uSonar > 0.5 ? aElev * 0.22 : max(aElev, 0.0)) * uExag + uLift * uLiftK;
+  vec4 w = modelMatrix * vec4(position.xy, z, 1.0);
+  vW = w.xyz; vD = distance(w.xyz, cameraPosition); vDist = aDist;
+#ifdef ROAD
+  float major = 1.0 - smoothstep(1.5, 6.5, aC);
+  vCol = mix(cA, cB, major); vA = mix(0.42, 1.0, major) * (aC > 9.5 ? 0.6 : 1.0);
+#else
+  vCol = cA; vA = 1.0;
+#endif
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+const lineFS = `
+uniform float uAlpha; uniform float uDashL; uniform float uCamD;
+varying vec3 vCol; varying float vA; varying vec3 vW; varying float vDist;
+${GL_FOG}${GL_MASK}${GL_SCAN}
+uniform vec3 c_acc;
+void main(){
+#ifdef MASK
+  if (maskAt(vW.xy).g > 0.5) discard;
+#endif
+#ifdef DASH
+  if (fract(vDist / (uDashL * uCamD)) > 0.55) discard;
+#endif
+  vec3 c = mix(vCol, c_acc, scanIn(vW.xy) * 0.6);
+  gl_FragColor = vec4(c, uAlpha * vA * fogA());
+}`;
+function lineMat(o) {
+  const d = {}; if (o.road) d.ROAD = 1; if (o.dash) d.DASH = 1; if (o.mask) d.MASK = 1;
+  return new THREE.ShaderMaterial({
+    defines: d,
+    uniforms: { uExag: U.uExag, uLift: U.uLift, uSonar: U.uSonar, uLiftK: { value: o.lift ?? 1 }, cA: o.cA, cB: o.cB || o.cA, uAlpha: { value: o.alpha ?? 1 },
+      uDashL: { value: o.dashL || 0.012 }, uCamD: U.uCamD, uMask: U.uMask, uMaskT: U.uMaskT, uScan: U.uScan, uScanR: U.uScanR, c_acc: U.c_acc,
+      c_bg: U.c_bg, uFogN: U.uFogN, uFogF: U.uFogF },
+    vertexShader: lineVS, fragmentShader: lineFS, transparent: true, depthWrite: false,
+    blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+}
+/* Bangunan: sisi gelap + garis tepi terang (wireframe seperti video) */
+const bldVS = `
+attribute float aBase; attribute vec2 aMeta;
+uniform float uExag; uniform vec2 uSel; uniform float uChunk;
+varying float vH; varying vec3 vW; varying float vD; varying float vSel; varying float vType;
+void main(){
+  float z = max(aBase, 0.0) * uExag + position.z;
+  vec4 w = modelMatrix * vec4(position.xy, z, 1.0);
+  vW = w.xyz; vH = position.z; vD = distance(w.xyz, cameraPosition);
+  vSel = (abs(uSel.x - uChunk) < 0.5 && abs(uSel.y - aMeta.y) < 0.5) ? 1.0 : 0.0;
+  vType = aMeta.x;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+const GL_TYPECOL = `
+uniform float uClassify;
+vec3 typeCol(float t, vec3 base){
+  if (uClassify < 0.5) return base;
+  if (t < 0.5) return base * 0.8;
+  if (t < 1.5) return vec3(0.75, 0.8, 0.9);
+  if (t < 2.5) return vec3(0.55, 0.6, 0.65);
+  if (t < 3.5) return vec3(1.0, 0.72, 0.25);
+  if (t < 4.5) return vec3(0.55, 0.75, 1.0);
+  if (t < 5.5) return vec3(1.0, 0.92, 0.3);
+  if (t < 6.5) return vec3(1.0, 0.35, 0.35);
+  if (t < 9.5) return vec3(0.75, 0.55, 1.0);
+  if (t < 10.5) return vec3(0.6, 0.6, 0.6);
+  if (t < 11.5) return vec3(0.4, 0.95, 0.85);
+  if (t < 12.5) return vec3(0.3, 0.85, 1.0);
+  if (t < 13.5) return vec3(0.5, 1.0, 0.5);
+  if (t < 14.5) return vec3(0.6, 0.7, 0.4);
+  return base * 0.7;
+}`;
+const bldFaceFS = `
+uniform vec3 c_face; uniform vec3 c_acc; uniform vec3 c_heat; uniform float uHeatOn;
+varying float vH; varying vec3 vW; varying float vSel; varying float vType;
+${GL_FOG}${GL_SCAN}${GL_HEAT}${GL_TYPECOL}
+void main(){
+  vec3 n = normalize(cross(dFdx(vW), dFdy(vW)));
+  vec3 c = c_face * (0.75 + 0.55 * abs(n.z) + 0.25 * abs(n.x));
+  c = mix(c, typeCol(vType, c_face * 3.0) * 0.28, uClassify);
+  if (uHeatOn > 0.5) c += c_heat * pow(heatAt(vW.xy), 3.0) * 0.12;
+  c = mix(c, c_acc * 0.32, scanIn(vW.xy) * 0.6);
+  c = mix(c, c_acc * 0.5, vSel);
+  gl_FragColor = vec4(fogit(c), 1.0);
+}`;
+const bldEdgeFS = `
+uniform vec3 c_edge; uniform vec3 c_acc; uniform float uEdgeN; uniform float uEdgeF; uniform vec3 c_heat; uniform float uHeatOn;
+varying float vH; varying vec3 vW; varying float vSel; varying float vType;
+${GL_FOG}${GL_SCAN}${GL_HEAT}${GL_TYPECOL}
+void main(){
+  vec3 c = typeCol(vType, c_edge);
+  float a = 0.5 + 0.5 * step(0.5, vH);
+  if (uHeatOn > 0.5) c = mix(c, c_heat * 1.2, pow(heatAt(vW.xy), 3.0) * 0.35);
+  float sd = distance(vW.xy, uScan.xy);
+  c = mix(c, c_acc, scanIn(vW.xy) * 0.85);
+  c += vec3(1.0) * uScan.w * (1.0 - smoothstep(0.0, max(uScan.z * 0.035, 6.0), abs(sd - uScanR))) * step(uScanR, uScan.z);
+  c = mix(c, c_acc * 1.3, vSel); a = max(a, vSel);
+  a *= fogA() * (1.0 - smoothstep(uEdgeN, uEdgeF, vD));
+  gl_FragColor = vec4(c, a);
+}`;
+function bldMats(chunkId) {
+  const base = { uExag: U.uExag, uSel: U.uSel, uChunk: { value: chunkId }, uScan: U.uScan, uScanR: U.uScanR, c_acc: U.c_acc, c_bg: U.c_bg, uFogN: U.uFogN, uFogF: U.uFogF,
+    uClassify: U.uClassify, uHeatOn: U.uHeatOn, c_heat: U.c_heat, uHeatG: U.uHeatG, uHeatGT: U.uHeatGT, uHeatL: U.uHeatL, uHeatLT: U.uHeatLT };
+  const face = new THREE.ShaderMaterial({ uniforms: Object.assign({ c_face: U.c_face }, base), vertexShader: bldVS, fragmentShader: bldFaceFS,
+    extensions: { derivatives: true }, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, side: THREE.DoubleSide });
+  const edge = new THREE.ShaderMaterial({ uniforms: Object.assign({ c_edge: U.c_edge, uEdgeN: U.uEdgeN, uEdgeF: U.uEdgeF }, base), vertexShader: bldVS, fragmentShader: bldEdgeFS,
+    transparent: true, depthWrite: false });
+  return [face, edge];
+}
+/* Pilar vertikal (populasi, sapu kategori), titik bertitik seperti video */
+const pillarVS = `
+attribute float aElev; attribute float aV; attribute float aTop;
+uniform float uExag; uniform float uH; uniform float uSonar;
+varying float vZ; varying float vV; varying float vTop; varying float vD; varying vec3 vW;
+void main(){
+  float h = uH * (0.12 + 0.88 * sqrt(aV));
+  float z = (uSonar > 0.5 ? 0.0 : max(aElev, 0.0) * uExag) + aTop * h;
+  vec4 w = modelMatrix * vec4(position.xy, z, 1.0);
+  vW = w.xyz; vZ = aTop * h; vV = aV; vTop = aTop; vD = distance(w.xyz, cameraPosition);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+const pillarFS = `
+uniform vec3 cA; uniform vec3 c_acc; uniform float uH; uniform float uDot; uniform float uAlpha; uniform float uHot;
+varying float vZ; varying float vV; varying float vTop;
+${GL_FOG}
+void main(){
+  if (uDot > 0.5 && fract(vZ / (uH * 0.035)) > 0.5) discard;
+  vec3 c = mix(cA, c_acc, step(uHot, vV));
+  float far = 1.0 - smoothstep(uFogN * 0.55, uFogN * 1.4, vD);
+  gl_FragColor = vec4(c, uAlpha * (0.35 + 0.65 * vTop) * fogA() * far);
+}`;
+function pillarMat(cA, o = {}) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uExag: U.uExag, uSonar: U.uSonar, uH: o.h || U.uPopH, cA, c_acc: U.c_acc, uDot: { value: o.dot ?? 1 }, uAlpha: { value: o.alpha ?? 0.85 }, uHot: { value: o.hot ?? 0.72 },
+      c_bg: U.c_bg, uFogN: U.uFogN, uFogF: U.uFogF },
+    vertexShader: pillarVS, fragmentShader: pillarFS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+}
+/* Titik (POI, partikel keramaian) */
+const pointVS = `
+attribute float aElev; attribute vec3 aCol;
+uniform float uExag; uniform float uSize; uniform float uPR; uniform float uLift; uniform float uSonar;
+varying vec3 vCol; varying float vD;
+void main(){
+  float z = (uSonar > 0.5 ? 0.0 : max(aElev, 0.0) * uExag) + uLift * 2.0;
+  vec4 w = modelMatrix * vec4(position.xy, z, 1.0);
+  vD = distance(w.xyz, cameraPosition); vCol = aCol;
+  gl_Position = projectionMatrix * viewMatrix * w;
+  gl_PointSize = uSize * uPR;
+}`;
+const pointFS = `
+uniform float uTint; uniform vec3 cT; uniform float uAlpha;
+varying vec3 vCol;
+${GL_FOG}
+void main(){
+  vec2 p = gl_PointCoord * 2.0 - 1.0; float r = dot(p, p); if (r > 1.0) discard;
+  vec3 c = mix(vCol, cT, uTint);
+  gl_FragColor = vec4(c, uAlpha * (1.0 - r * r) * fogA());
+}`;
+function pointMat(o) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uExag: U.uExag, uSonar: U.uSonar, uSize: { value: o.size || 6 }, uPR: U.uPR, uLift: U.uLift, uTint: { value: o.tint ?? 0 }, cT: o.cT || U.c_poi, uAlpha: { value: o.alpha ?? 1 },
+      c_bg: U.c_bg, uFogN: U.uFogN, uFogF: U.uFogF },
+    vertexShader: pointVS, fragmentShader: pointFS, transparent: true, depthWrite: false, blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+}
+/* Pita rute bercahaya dengan pinggir merah/biru (aberasi kromatik seperti video) */
+const ribbonVS = `
+attribute float aElev; attribute vec2 aDir; attribute float aSide; attribute float aS;
+uniform float uExag; uniform float uLift; uniform float uW; uniform float uSonar;
+varying float vSide; varying float vS; varying float vD;
+void main(){
+  vec2 nrm = vec2(-aDir.y, aDir.x);
+  vec2 p = position.xy + nrm * aSide * uW;
+  float z = (uSonar > 0.5 ? 0.0 : max(aElev, 0.0) * uExag) + uLift * 3.0;
+  vec4 w = modelMatrix * vec4(p, z, 1.0);
+  vSide = aSide; vS = aS; vD = distance(w.xyz, cameraPosition);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+const ribbonFS = `
+uniform float uReveal; uniform vec3 cA; uniform float uGlow;
+varying float vSide; varying float vS;
+${GL_FOG}
+void main(){
+  if (vS > uReveal) discard;
+  float s = vSide;
+  vec3 c = cA;
+  c = mix(c, vec3(1.0, 0.22, 0.18), smoothstep(0.35, 1.0, s) * (1.0 - uGlow));
+  c = mix(c, vec3(0.2, 0.8, 1.0), smoothstep(0.35, 1.0, -s) * (1.0 - uGlow));
+  float a = uGlow > 0.5 ? (1.0 - abs(s)) * 0.35 : 1.0 - smoothstep(0.82, 1.0, abs(s));
+  gl_FragColor = vec4(c, a * fogA());
+}`;
+function ribbonMat(cA, glow) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uExag: U.uExag, uLift: U.uLift, uSonar: U.uSonar, uW: { value: 4 }, uReveal: U.uReveal, cA, uGlow: { value: glow ? 1 : 0 }, c_bg: U.c_bg, uFogN: U.uFogN, uFogF: U.uFogF },
+    vertexShader: ribbonVS, fragmentShader: ribbonFS, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    blending: glow ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+}
+/* Hujan data (garis vertikal jatuh) */
+const rainVS = `
+attribute vec3 aSeed; attribute float aTop;
+uniform vec3 uC; uniform float uS; uniform float uTime; uniform float uHmax;
+varying float vA; varying float vD;
+void main(){
+  float H = uHmax;
+  float z = mod(aSeed.z * H - uTime * H * 0.12, H);
+  vec3 p = vec3(uC.x + (aSeed.x - 0.5) * uS, uC.y + (aSeed.y - 0.5) * uS, uC.z + z + aTop * H * 0.035);
+  vA = smoothstep(0.0, 0.2, z / H) * (1.0 - smoothstep(0.75, 1.0, z / H));
+  vD = distance(p, cameraPosition);
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+}`;
+const rainFS = `
+uniform vec3 cA; varying float vA;
+${GL_FOG}
+void main(){ gl_FragColor = vec4(cA, vA * 0.32 * fogA()); }`;
+
+/* =====================================================================
+   5. KAMERA (geser / putar / miring / zoom, mouse + sentuh + keyboard)
+   ===================================================================== */
+const cam = { x: 0, y: 0, z: 0, d: 2.4e6, h: 0, t: 0.5, anim: null };
+const T_MIN = 0.0, T_MAX = 1.35, D_MIN = 60, D_MAX = 4.5e6;
+function applyCam() {
+  const st = Math.sin(cam.t), ct = Math.cos(cam.t), sh = Math.sin(cam.h), ch = Math.cos(cam.h);
+  camera.position.set(cam.x - sh * st * cam.d, cam.y - ch * st * cam.d, cam.z + ct * cam.d);
+  camera.up.set(sh * ct, ch * ct, st);
+  camera.lookAt(cam.x, cam.y, cam.z);
+  camera.near = Math.max(0.5, cam.d * 0.0025);
+  camera.far = cam.d * 40 + 4e5;
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+}
+const _v = new THREE.Vector3();
+function rayDir(sx, sy) {
+  _v.set(sx / VW * 2 - 1, -(sy / VH) * 2 + 1, 0.5).unproject(camera);
+  return _v.sub(camera.position).normalize().clone();
+}
+function rayPlane(sx, sy, z) {
+  const d = rayDir(sx, sy); if (d.z > -1e-4) return null;
+  const t = (z - camera.position.z) / d.z; if (t < 0) return null;
+  return [camera.position.x + d.x * t, camera.position.y + d.y * t, t];
+}
+function groundZ(x, y) { const e = elevAt(x, y); return (U.uSonar.value > 0.5 ? e * 0.22 : Math.max(e, 0)) * U.uExag.value; }
+/* raymarch ke terrain + bangunan; hasil {x,y,z,b:{c,i}} */
+function pick(sx, sy, withBld = true) {
+  const d = rayDir(sx, sy), o = camera.position;
+  let t = 0, prevT = 0; const maxT = cam.d * 25;
+  let step = Math.max(1, cam.d * 0.004);
+  for (let k = 0; k < 900 && t < maxT; k++) {
+    const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
+    const gz = groundZ(x, y);
+    if (withBld && z - gz < 140 * Math.max(1, U.uExag.value) && cam.d < 40000) {
+      const b = bldAt(x, y);
+      if (b && z <= b.top) return { x, y, z, b };
+      step = Math.max(0.6, Math.min(step, (z - gz) * 0.5 + 0.6));
+    }
+    if (z <= gz) {
+      let a = prevT, bb = t;
+      for (let j = 0; j < 22; j++) { const m = (a + bb) / 2; const mz = o.z + d.z * m, mx = o.x + d.x * m, my = o.y + d.y * m; if (mz <= groundZ(mx, my)) bb = m; else a = m; }
+      return { x: o.x + d.x * bb, y: o.y + d.y * bb, z: o.z + d.z * bb, b: null };
+    }
+    prevT = t; t += step; step *= 1.012;
+  }
+  const p = rayPlane(sx, sy, 0); return p ? { x: p[0], y: p[1], z: 0, b: null } : null;
+}
+function flyTo(x, y, d, o = {}) {
+  const from = { x: cam.x, y: cam.y, d: cam.d, h: cam.h, t: cam.t };
+  let dh = (o.h ?? cam.h) - cam.h; dh = ((dh + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+  const to = { x, y, d: clamp(d, D_MIN, D_MAX), h: cam.h + dh, t: o.t ?? cam.t };
+  const dist = Math.hypot(x - from.x, y - from.y);
+  const bump = Math.max(0, Math.log(dist * 1.1 + 1) - Math.max(Math.log(from.d), Math.log(to.d)));
+  const dur = o.dur ?? clamp(900 + Math.log(dist / 1000 + 1) * 380 + Math.abs(Math.log(to.d / from.d)) * 140, 700, 4200);
+  return new Promise(res => { cam.anim = { from, to, bump, t0: performance.now(), dur, res }; });
+}
+function stepAnim(now) {
+  const a = cam.anim; if (!a) return;
+  let s = clamp((now - a.t0) / a.dur, 0, 1);
+  const e = s < 0.5 ? 4 * s * s * s : 1 - (-2 * s + 2) ** 3 / 2;
+  cam.x = lerp(a.from.x, a.to.x, e); cam.y = lerp(a.from.y, a.to.y, e);
+  cam.d = Math.exp(lerp(Math.log(a.from.d), Math.log(a.to.d), e) + a.bump * Math.sin(Math.PI * e));
+  cam.h = lerp(a.from.h, a.to.h, e); cam.t = lerp(a.from.t, a.to.t, e);
+  dirty = 2;
+  if (s >= 1) { cam.anim = null; a.res(); }
+}
+function stopAnim() { if (cam.anim) { const r = cam.anim.res; cam.anim = null; r(); } }
+
+const ptrs = new Map(); let drag = null; let lastTap = 0;
+function onDown(e) {
+  canvas.focus({ preventScroll: true });
+  if (tourOn) stopTour();
+  stopAnim();
+  canvas.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now() });
+  if (ptrs.size === 1) {
+    const rot = e.button === 2 || e.ctrlKey || e.button === 1;
+    const g = rayPlane(e.clientX, e.clientY, cam.z);
+    drag = { mode: rot ? 'rot' : 'pan', g, moved: false };
+  } else if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()];
+    drag = { mode: 'two', d0: Math.hypot(a.x - b.x, a.y - b.y), ang0: Math.atan2(b.y - a.y, b.x - a.x), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, moved: true, tilt: null };
+  }
+}
+function onMove(e) {
+  const p = ptrs.get(e.pointerId);
+  if (!p) { hoverAt(e.clientX, e.clientY); return; }
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  if (!drag) return;
+  if (Math.hypot(p.x - p.x0, p.y - p.y0) > 5) drag.moved = true;
+  if (drag.mode === 'pan' && ptrs.size === 1) {
+    if (!drag.g) { drag.g = rayPlane(e.clientX, e.clientY, cam.z); return; }
+    const g2 = rayPlane(e.clientX, e.clientY, cam.z);
+    if (g2 && g2[2] < cam.d * 12) { cam.x += drag.g[0] - g2[0]; cam.y += drag.g[1] - g2[1]; applyCam(); }
+    dirty = 2;
+  } else if (drag.mode === 'rot' && ptrs.size === 1) {
+    cam.h -= dx * 0.0055; cam.t = clamp(cam.t - dy * 0.0045, T_MIN, T_MAX); dirty = 2;
+  } else if (drag.mode === 'two' && ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()];
+    const d1 = Math.hypot(a.x - b.x, a.y - b.y), ang1 = Math.atan2(b.y - a.y, b.x - a.x), cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+    const ady = a.y - (a.py ?? a.y), bdy = b.y - (b.py ?? b.y); a.py = a.y; b.py = b.y;
+    const sameV = Math.sign(ady) === Math.sign(bdy) && Math.abs(ady) > 0.5 && Math.abs(bdy) > 0.5 && Math.abs(d1 / drag.d0 - 1) < 0.04;
+    if (sameV || drag.tilt) { drag.tilt = drag.tilt || sameV; cam.t = clamp(cam.t - (ady + bdy) / 2 * 0.006, T_MIN, T_MAX); }
+    else {
+      zoomAt(cx, cy, drag.d0 / d1);
+      cam.h -= (ang1 - drag.ang0);
+      const g1 = rayPlane(drag.cx, drag.cy, cam.z), g2 = rayPlane(cx, cy, cam.z);
+      if (g1 && g2) { cam.x += g1[0] - g2[0]; cam.y += g1[1] - g2[1]; }
+    }
+    drag.d0 = d1; drag.ang0 = ang1; drag.cx = cx; drag.cy = cy; dirty = 2;
+  }
+}
+function onUp(e) {
+  const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId);
+  if (p && drag && !drag.moved && ptrs.size === 0 && performance.now() - p.t0 < 500 && e.button !== 2) {
+    const now = performance.now();
+    if (now - lastTap < 320) { lastTap = 0; const g = pick(e.clientX, e.clientY, false); if (g) flyTo(g.x, g.y, cam.d * 0.42); }
+    else { lastTap = now; onClick(e.clientX, e.clientY); }
+  }
+  if (ptrs.size === 0) drag = null;
+  else if (ptrs.size === 1) { const q = [...ptrs.values()][0]; drag = { mode: 'pan', g: rayPlane(q.x, q.y, cam.z), moved: true }; }
+}
+function zoomAt(sx, sy, f) {
+  const nd = clamp(cam.d * f, D_MIN, D_MAX); f = nd / cam.d;
+  const g = rayPlane(sx, sy, cam.z);
+  if (g && g[2] < cam.d * 10) { cam.x += (g[0] - cam.x) * (1 - f); cam.y += (g[1] - cam.y) * (1 - f); }
+  cam.d = nd; dirty = 2;
+}
+canvas.addEventListener('pointerdown', onDown);
+canvas.addEventListener('pointermove', onMove);
+canvas.addEventListener('pointerup', onUp);
+canvas.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); if (!ptrs.size) drag = null; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('wheel', e => {
+  e.preventDefault(); stopAnim(); if (tourOn) stopTour();
+  const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+  zoomAt(e.clientX, e.clientY, Math.exp(clamp(dy, -300, 300) * 0.0017));
+}, { passive: false });
+const keys = new Set();
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') { if (e.key === 'Escape') e.target.blur(); return; }
+  const k = e.key.toLowerCase();
+  if (k === 'escape') { if ($('help').classList.contains('on')) { $('help').classList.remove('on'); return; } clearAll(); setTool('info'); return; }
+  if (k === 'v') { cycleVision(); return; }
+  if (['w','a','s','d','q','e','r','f','+','-','=','arrowup','arrowdown','arrowleft','arrowright'].includes(k)) { keys.add(k); e.preventDefault(); stopAnim(); }
+});
+addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => keys.clear());
+function stepKeys(dt) {
+  if (!keys.size) return;
+  const sp = cam.d * 0.9 * dt, sh = Math.sin(cam.h), ch = Math.cos(cam.h);
+  let fx = 0, fy = 0;
+  if (keys.has('w') || keys.has('arrowup')) fy += 1;
+  if (keys.has('s') || keys.has('arrowdown')) fy -= 1;
+  if (keys.has('a') || keys.has('arrowleft')) fx -= 1;
+  if (keys.has('d') || keys.has('arrowright')) fx += 1;
+  cam.x += (sh * fy + ch * fx) * sp; cam.y += (ch * fy - sh * fx) * sp;
+  if (keys.has('q')) cam.h -= dt * 1.2;
+  if (keys.has('e')) cam.h += dt * 1.2;
+  if (keys.has('r')) cam.t = clamp(cam.t + dt * 0.8, T_MIN, T_MAX);
+  if (keys.has('f')) cam.t = clamp(cam.t - dt * 0.8, T_MIN, T_MAX);
+  if (keys.has('+') || keys.has('=')) cam.d = clamp(cam.d * (1 - dt * 1.6), D_MIN, D_MAX);
+  if (keys.has('-')) cam.d = clamp(cam.d * (1 + dt * 1.6), D_MIN, D_MAX);
+  dirty = 2;
+}
+
+/* =====================================================================
+   6. ELEVASI (DEM pulau + DEM chunk)
+   ===================================================================== */
+let BASE = null, DEMI = null, STR = [];
+function islandElev(x, y) {
+  const g = DEMI; if (!g) return 0;
+  let u = (x - g.x0) / (g.x1 - g.x0) * g.w - 0.5, v = (g.y0 - y) / (g.y0 - g.y1) * g.h - 0.5;
+  u = clamp(u, 0, g.w - 1.001); v = clamp(v, 0, g.h - 1.001);
+  const i = u | 0, j = v | 0, fu = u - i, fv = v - j, w = g.w, d = g.d;
+  const a = d[j * w + i], b = d[j * w + i + 1], c = d[(j + 1) * w + i], e = d[(j + 1) * w + i + 1];
+  return (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + e * fu) * fv;
+}
+function chunkElev(c, x, y) {
+  const n = c.n; if (!n) return islandElev(x, y);
+  let u = (x - c.X0) / (c.X1 - c.X0) * (n - 1), v = (c.YN - y) / (c.YN - c.YS) * (n - 1);
+  u = clamp(u, 0, n - 1.0001); v = clamp(v, 0, n - 1.0001);
+  const i = u | 0, j = v | 0, fu = u - i, fv = v - j, d = c.dem;
+  const a = d[j * n + i], b = d[j * n + i + 1], cc = d[(j + 1) * n + i], e = d[(j + 1) * n + i + 1];
+  return (a * (1 - fu) + b * fu) * (1 - fv) + (cc * (1 - fu) + e * fu) * fv;
+}
+function elevAt(x, y) {
+  const c = CHUNKS.get(tileX(x) * 8192 + tileY(y));
+  if (c && c.ready && c.n && c.shown) return chunkElev(c, x, y);
+  return islandElev(x, y);
+}
+
+/* =====================================================================
+   7. LAPISAN PULAU (terrain, pantai, batas, sungai, danau, jalan utama, populasi)
+   ===================================================================== */
+const G = { island: new THREE.Group(), chunks: new THREE.Group(), fx: new THREE.Group() };
+scene.add(G.island, G.chunks, G.fx);
+const L = {};   // objek lapisan pulau
+function undelta(a, start = 0, scale = QB) {
+  const n = (a.length - start) >> 1, out = new Float64Array(n * 2);
+  let x = 0, y = 0;
+  for (let i = 0; i < n; i++) { x += a[start + 2 * i]; y += a[start + 2 * i + 1]; out[2 * i] = x * scale; out[2 * i + 1] = y * scale; }
+  return out;
+}
+/* membangun LineSegments dari kumpulan polyline (koordinat scene), di-drape ke DEM pulau */
+function buildLines(paths, o = {}) {
+  const pos = [], el = [], cc = [], dist = [];
+  const step = o.step || 1500;
+  for (const p of paths) {
+    const xy = p.xy, n = xy.length >> 1; if (n < 2) continue;
+    let acc = 0, px = xy[0], py = xy[1], pe = o.flat ? (o.z || 0) : islandElev(px, py);
+    for (let i = 1; i < n; i++) {
+      const x = xy[2 * i], y = xy[2 * i + 1], L0 = Math.hypot(x - px, y - py);
+      const k = o.flat ? 1 : Math.max(1, Math.ceil(L0 / step));
+      for (let s = 1; s <= k; s++) {
+        const qx = px + (x - px) * s / k, qy = py + (y - py) * s / k, qe = o.flat ? (o.z || 0) : islandElev(qx, qy);
+        const ax = px + (x - px) * (s - 1) / k, ay = py + (y - py) * (s - 1) / k;
+        pos.push(ax, ay, 0, qx, qy, 0); el.push(pe, qe); cc.push(p.c || 0, p.c || 0);
+        dist.push(acc, acc + L0 / k); acc += L0 / k; pe = qe;
+      }
+      px = x; py = y;
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aElev', new THREE.Float32BufferAttribute(el, 1));
+  g.setAttribute('aC', new THREE.Float32BufferAttribute(cc, 1));
+  g.setAttribute('aDist', new THREE.Float32BufferAttribute(dist, 1));
+  const m = new THREE.LineSegments(g, o.mat); m.frustumCulled = false; m.renderOrder = o.order ?? 3;
+  return m;
+}
+function buildIslandTerrain() {
+  const g = DEMI, S = MOBILE ? 3 : 2, gw = Math.floor(g.w / S), gh = Math.floor(g.h / S);
+  const ev = (i, j) => g.d[Math.min(j * S, g.h - 1) * g.w + Math.min(i * S, g.w - 1)];
+  const keep = new Uint8Array(gw * gh), vid = new Int32Array(gw * gh).fill(-1);
+  let nq = 0;
+  for (let j = 0; j < gh - 1; j++) for (let i = 0; i < gw - 1; i++) {
+    if (ev(i, j) > -1600 || ev(i + 1, j) > -1600 || ev(i, j + 1) > -1600 || ev(i + 1, j + 1) > -1600) { keep[j * gw + i] = 1; nq++; }
+  }
+  let nv = 0;
+  for (let j = 0; j < gh - 1; j++) for (let i = 0; i < gw - 1; i++) if (keep[j * gw + i]) for (const [a, b] of [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]) if (vid[b * gw + a] < 0) vid[b * gw + a] = nv++;
+  const pos = new Float32Array(nv * 3), el = new Float32Array(nv), gr = new Float32Array(nv * 2);
+  const dx = (g.x1 - g.x0) / g.w * S, dy = (g.y0 - g.y1) / g.h * S;
+  for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+    const v = vid[j * gw + i]; if (v < 0) continue;
+    pos[v * 3] = g.x0 + (i * S + 0.5) / g.w * (g.x1 - g.x0); pos[v * 3 + 1] = g.y0 - (j * S + 0.5) / g.h * (g.y0 - g.y1);
+    el[v] = ev(i, j);
+    gr[v * 2] = (ev(Math.min(i + 1, gw - 1), j) - ev(Math.max(i - 1, 0), j)) / (2 * dx);
+    gr[v * 2 + 1] = (ev(i, Math.max(j - 1, 0)) - ev(i, Math.min(j + 1, gh - 1))) / (2 * dy);
+  }
+  const idx = new Uint32Array(nq * 6); let k = 0;
+  for (let j = 0; j < gh - 1; j++) for (let i = 0; i < gw - 1; i++) if (keep[j * gw + i]) {
+    const a = vid[j * gw + i], b = vid[j * gw + i + 1], c = vid[(j + 1) * gw + i], d = vid[(j + 1) * gw + i + 1];
+    idx[k++] = a; idx[k++] = c; idx[k++] = b; idx[k++] = b; idx[k++] = c; idx[k++] = d;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aElev', new THREE.BufferAttribute(el, 1));
+  geo.setAttribute('aGrad', new THREE.BufferAttribute(gr, 2));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  const m = new THREE.Mesh(geo, terrainMat(true)); m.frustumCulled = false; m.renderOrder = 0;
+  return m;
+}
+function buildOcean() {
+  const g = new THREE.PlaneGeometry(6e6, 4e6, 1, 1);
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { c_sea: U.c_sea, c_seaL: U.c_seaL, uCamD: U.uCamD, c_bg: U.c_bg, uFogN: U.uFogN, uFogF: U.uFogF },
+    vertexShader: `varying vec3 vW; varying float vD; void main(){ vec4 w = modelMatrix * vec4(position.xy, -30.0, 1.0); vW = w.xyz; vD = distance(w.xyz, cameraPosition); gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform vec3 c_sea; uniform vec3 c_seaL; uniform float uCamD; varying vec3 vW; ${GL_FOG}
+      void main(){ float s = pow(10.0, floor(log(uCamD) / log(10.0))) ; vec2 g = abs(fract(vW.xy / s - 0.5) - 0.5) / fwidth(vW.xy / s);
+        float l = 1.0 - min(min(g.x, g.y), 1.0); gl_FragColor = vec4(fogit(c_sea + c_seaL * l * 0.35), 1.0); }`, extensions: { derivatives: true } }));
+  m.position.set(0, -100000, 0); m.frustumCulled = false; m.renderOrder = -1;
+  return m;
+}
+function buildIslandLayers() {
+  const B = BASE;
+  L.terrain = buildIslandTerrain(); G.island.add(L.terrain);
+  L.ocean = buildOcean(); G.island.add(L.ocean);
+  L.coast = buildLines(B.coast.map(a => ({ xy: undelta(a) })), { flat: true, z: 0, mat: lineMat({ cA: U.c_coast, alpha: 0.95, mask: true }), order: 4 });
+  L.border = buildLines(B.border.map(a => ({ xy: undelta(a) })), { step: 1200, mat: lineMat({ cA: U.c_acc, alpha: 0.9, dash: true, dashL: 0.009 }), order: 5 });
+  L.prov = buildLines(B.provLines.map(a => ({ xy: undelta(a) })), { step: 1500, mat: lineMat({ cA: U.c_bnd, alpha: 0.75, dash: true, dashL: 0.007 }), order: 4 });
+  L.reg = buildLines(B.regLines.map(a => ({ xy: undelta(a) })), { step: 1500, mat: lineMat({ cA: U.c_bnd, alpha: 0.32, dash: true, dashL: 0.004 }), order: 4 });
+  L.rivers = buildLines(B.rivers.map(a => ({ xy: undelta(a, 1) })), { step: 1500, mat: lineMat({ cA: U.c_water, alpha: 0.7, mask: true }), order: 3 });
+  L.lakes = buildLines(B.lakes.map(a => ({ xy: undelta(a, 2) })), { step: 3000, mat: lineMat({ cA: U.c_water, alpha: 0.9, mask: true }), order: 3 });
+  L.glac = buildLines(B.glaciers.map(a => ({ xy: undelta(a) })), { step: 300, mat: lineMat({ cA: U.c_edge, alpha: 0.9 }), order: 3 });
+  L.ferry = buildLines(B.ferry.map(a => ({ xy: undelta(a, 1) })), { flat: true, z: 0, mat: lineMat({ cA: U.c_acc, alpha: 0.55, dash: true, dashL: 0.006 }), order: 3 });
+  // jaringan jalan utama (juga graf rute jarak jauh)
+  const NODES = undelta(B.rnodes);
+  RG.nodes = NODES;
+  const rpaths = B.redges.map(e => ({ xy: undelta(e, 6), c: e[3] }));
+  L.roads = buildLines(rpaths, { step: 900, mat: lineMat({ road: true, cA: U.c_road, cB: U.c_road2, alpha: 0.85, mask: true }), order: 3 });
+  for (const k of ['coast','border','prov','reg','rivers','lakes','glac','ferry','roads']) G.island.add(L[k]);
+  // pilar populasi (Kontur r6 ~36 km²)
+  const pp = undelta(B.pop6), pv = B.pop6v; let vmax = 0; for (const v of pv) vmax = Math.max(vmax, v);
+  const keepN = MOBILE ? 1600 : 3200, thr = pv.slice().sort((a, b) => b - a)[Math.min(keepN, pv.length) - 1] || 0;  // GANTI: jumlah pilar populasi pulau → 1600 | 3200 ← desktop | 6000
+  const sel = []; for (let i = 0; i < pv.length; i++) if (pv[i] >= thr) sel.push(i);
+  const n = sel.length;
+  const pos = new Float32Array(n * 6), el = new Float32Array(n * 2), av = new Float32Array(n * 2), top = new Float32Array(n * 2);
+  for (let k = 0; k < n; k++) {
+    const i = sel[k], x = pp[2 * i], y = pp[2 * i + 1], e = islandElev(x, y), v = pv[i] / vmax;
+    pos.set([x, y, 0, x, y, 0], k * 6); el[2 * k] = el[2 * k + 1] = e; av[2 * k] = av[2 * k + 1] = v; top[2 * k + 1] = 1;
+  }
+  const pg = new THREE.BufferGeometry();
+  pg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); pg.setAttribute('aElev', new THREE.BufferAttribute(el, 1));
+  pg.setAttribute('aV', new THREE.BufferAttribute(av, 1)); pg.setAttribute('aTop', new THREE.BufferAttribute(top, 1));
+  L.pop = new THREE.LineSegments(pg, pillarMat(U.c_pop, { hot: 0.5 })); L.pop.frustumCulled = false; L.pop.renderOrder = 6;
+  G.island.add(L.pop);
+  // hujan data
+  const RN = MOBILE ? 260 : 520, rs = new Float32Array(RN * 6), rt = new Float32Array(RN * 2), rp = new Float32Array(RN * 6);
+  for (let i = 0; i < RN; i++) { const a = Math.random(), b = Math.random(), c = Math.random(); rs.set([a, b, c, a, b, c], i * 6); rt[2 * i + 1] = 1; }
+  const rg = new THREE.BufferGeometry();
+  rg.setAttribute('position', new THREE.BufferAttribute(rp, 3)); rg.setAttribute('aSeed', new THREE.BufferAttribute(rs, 3)); rg.setAttribute('aTop', new THREE.BufferAttribute(rt, 1));
+  L.rain = new THREE.LineSegments(rg, new THREE.ShaderMaterial({ uniforms: { uC: { value: new THREE.Vector3() }, uS: { value: 1 }, uTime: U.uTime, uHmax: { value: 1 }, cA: U.c_beam, c_bg: U.c_bg, uFogN: U.uFogN, uFogF: U.uFogF },
+    vertexShader: rainVS, fragmentShader: rainFS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  L.rain.frustumCulled = false; L.rain.renderOrder = 8; scene.add(L.rain);
+  buildGlobalHeat(pp, pv, vmax);
+}
+/* tekstur panas global dari populasi (dipakai mode PANAS) */
+function buildGlobalHeat(pp, pv, vmax) {
+  const g = DEMI, W = 512, H = Math.round(512 * (g.y0 - g.y1) / (g.x1 - g.x0));
+  const f = new Float32Array(W * H);
+  for (let i = 0; i < pv.length; i++) {
+    const u = (pp[2 * i] - g.x0) / (g.x1 - g.x0) * W, v = (g.y0 - pp[2 * i + 1]) / (g.y0 - g.y1) * H;
+    const iu = u | 0, iv = v | 0; if (iu < 0 || iv < 0 || iu >= W || iv >= H) continue;
+    f[iv * W + iu] += pv[i];
+  }
+  const bl = blur(f, W, H, 2); let mx = 0; for (const v of bl) mx = Math.max(mx, v);
+  const data = new Uint8Array(W * H * 4);
+  for (let i = 0; i < W * H; i++) { const v = Math.sqrt(bl[i] / mx); data[i * 4] = clamp(v * 255 * 1.4, 0, 255); data[i * 4 + 3] = 255; }
+  const t = new THREE.DataTexture(data, W, H, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+  U.uHeatG.value = t;
+  U.uHeatGT.value.set(1 / (g.x1 - g.x0), -g.x0 / (g.x1 - g.x0), -1 / (g.y0 - g.y1), g.y0 / (g.y0 - g.y1));
+}
+function blur(f, W, H, r) {
+  let a = f, b = new Float32Array(W * H);
+  for (let pass = 0; pass < 2; pass++) {
+    for (let j = 0; j < H; j++) { let s = 0; for (let i = -r; i <= r; i++) s += a[j * W + clamp(i, 0, W - 1)]; for (let i = 0; i < W; i++) { b[j * W + i] = s / (2 * r + 1); s += a[j * W + Math.min(i + r + 1, W - 1)] - a[j * W + Math.max(i - r, 0)]; } }
+    for (let i = 0; i < W; i++) { let s = 0; for (let j = -r; j <= r; j++) s += b[clamp(j, 0, H - 1) * W + i]; for (let j = 0; j < H; j++) { a = a === f ? new Float32Array(W * H) : a; a[j * W + i] = s / (2 * r + 1); s += b[Math.min(j + r + 1, H - 1) * W + i] - b[Math.max(j - r, 0) * W + i]; } }
+  }
+  return a;
+}
+
+/* =====================================================================
+   8. CHUNK KOTA (bangunan, jalan, nama jalan, POI) — dimuat bertahap
+   ===================================================================== */
+const CHUNKS = new Map();     // key -> chunk
+const PACKS = new Map();      // id -> Promise<Uint8Array>
+const packUse = new Map();
+let maskTex = null, maskData = null, MTX0 = 0, MTY0 = 0;
+const buildQ = [];
+let loadStat = { want: 0, ready: 0 };
+function initChunks() {
+  let mx = 1e9, my = 1e9;
+  for (const r of BASE.chunks) { mx = Math.min(mx, r[0]); my = Math.min(my, r[1]); }
+  MTX0 = mx - 2; MTY0 = my - 2;
+  maskData = new Uint8Array(256 * 256 * 4);
+  maskTex = new THREE.DataTexture(maskData, 256, 256, THREE.RGBAFormat); maskTex.magFilter = maskTex.minFilter = THREE.NearestFilter; maskTex.needsUpdate = true;
+  U.uMask.value = maskTex;
+  // tile = (x/K + MX0 + PIR)/W2*4096 ; uv = (tile - MTX0)/256
+  const a = 4096 / (K * W2 * 256);
+  U.uMaskT.value.set(a, ((MX0 + PIR) / W2 * 4096 - MTX0) / 256, -a, ((PIR - MY0) / W2 * 4096 - MTY0) / 256);
+  let id = 0;
+  for (const r of BASE.chunks) {
+    const [tx, ty] = r;
+    CHUNKS.set(tx * 8192 + ty, { key: tx * 8192 + ty, id: id++, row: r, tx, ty, n: r[10], X0: TXs(tx), X1: TXs(tx + 1), YN: TYs(ty), YS: TYs(ty + 1), OX: r[11] * Q, OY: r[12] * Q,
+      state: 0, ready: false, shown: false, group: null, used: 0 });
+  }
+}
+function setMask(c, on) {
+  const i = ((c.ty - MTY0) * 256 + (c.tx - MTX0)) * 4; if (i < 0 || i >= maskData.length) return;
+  maskData[i] = on && c.n ? 255 : 0; maskData[i + 1] = on ? 255 : 0; maskTex.needsUpdate = true;
+}
+function getPack(id) {
+  packUse.set(id, performance.now());
+  if (!PACKS.has(id)) {
+    PACKS.set(id, fetchBytes(CFG.dataDir + 'p/' + pad(id, 2) + '.dat').catch(e => { PACKS.delete(id); throw e; }));
+    if (PACKS.size > 10) { const old = [...packUse.entries()].sort((a, b) => a[1] - b[1]).find(([k]) => k !== id && PACKS.has(k)); if (old) { PACKS.delete(old[0]); packUse.delete(old[0]); } }
+  }
+  return PACKS.get(id);
+}
+async function loadChunk(c) {
+  c.state = 1;
+  try {
+    const pk = await getPack(c.row[2]);
+    const raw = await gunzip(pk.subarray(c.row[3], c.row[3] + c.row[4]));
+    c.data = decodeChunk(raw, c);
+    buildQ.push(c);
+  } catch (e) { console.warn('chunk', c.tx, c.ty, e); c.state = 3; rx('Gagal memuat sebagian data: ' + (e.message || e)); }
+}
+function decodeChunk(u8, c) {
+  let i = 4;
+  const uv = () => { let r = 0, m = 1, b; do { b = u8[i++]; r += (b & 127) * m; m *= 128; } while (b & 128); return r; };
+  const sv = () => { const v = uv(); return (v & 1) ? -(v + 1) / 2 : v / 2; };
+  const td = new TextDecoder(), str = [''];
+  const ns = uv(); for (let k = 0; k < ns; k++) { const l = uv(); str.push(td.decode(u8.subarray(i, i + l))); i += l; }
+  const n = u8[i++]; let dem = null;
+  if (n) { dem = new Float32Array(n * n); let prev = 0; for (let j = 0; j < n; j++) { let v = prev + sv(); prev = v; dem[j * n] = v; for (let k = 1; k < n; k++) { v += sv(); dem[j * n + k] = v; } } }
+  c.n = n; c.dem = dem;
+  // bangunan
+  const nb = uv(), bOff = new Uint32Array(nb + 1), bT = new Uint8Array(nb), bH = new Float32Array(nb), bF = new Uint8Array(nb), bN = new Uint32Array(nb);
+  let xy = new Float32Array(Math.max(256, nb * 14)), nv = 0, px = 0, py = 0;
+  for (let b = 0; b < nb; b++) {
+    const k = uv(); bT[b] = u8[i++]; bH[b] = u8[i++] * 0.5; const f = u8[i++]; bF[b] = f; bN[b] = (f & 2) ? uv() : 0;
+    bOff[b] = nv;
+    if ((nv + k) * 2 > xy.length) { const t = new Float32Array(Math.max(xy.length * 2, (nv + k) * 2 + 256)); t.set(xy); xy = t; }
+    let x = px + sv(), y = py + sv(); px = x; py = y; xy[nv * 2] = x * Q; xy[nv * 2 + 1] = y * Q; nv++;
+    for (let m = 1; m < k; m++) { x += sv(); y += sv(); xy[nv * 2] = x * Q; xy[nv * 2 + 1] = y * Q; nv++; }
+  }
+  bOff[nb] = nv;
+  const lines = (road) => {
+    const cnt = uv(), o = { cnt, off: new Uint32Array(cnt + 1), a: new Uint8Array(cnt), f: new Uint8Array(cnt), nm: new Uint32Array(cnt), rf: new Uint32Array(cnt), xy: null, gi: null };
+    let buf = new Float32Array(1024), gi = new Int32Array(1024), m = 0, qx = 0, qy = 0;
+    for (let r = 0; r < cnt; r++) {
+      if (road) { o.a[r] = u8[i++]; o.f[r] = u8[i++]; o.nm[r] = uv(); o.rf[r] = uv(); } else { o.a[r] = u8[i++]; o.nm[r] = uv(); }
+      const k = uv(); o.off[r] = m;
+      if ((m + k) * 2 > buf.length) { const t = new Float32Array(Math.max(buf.length * 2, (m + k) * 2 + 64)); t.set(buf); buf = t; const t2 = new Int32Array(t.length); t2.set(gi); gi = t2; }
+      let x = qx + sv(), y = qy + sv(); qx = x; qy = y; buf[m * 2] = x * Q; buf[m * 2 + 1] = y * Q; gi[m * 2] = x; gi[m * 2 + 1] = y; m++;
+      for (let s = 1; s < k; s++) { x += sv(); y += sv(); buf[m * 2] = x * Q; buf[m * 2 + 1] = y * Q; gi[m * 2] = x; gi[m * 2 + 1] = y; m++; }
+    }
+    o.off[cnt] = m; o.xy = buf.subarray(0, m * 2); if (road) o.gi = gi.subarray(0, m * 2);
+    return o;
+  };
+  const roads = lines(true), water = lines(false), areas = lines(false), misc = lines(false);
+  const np = uv(), pois = []; px = 0; py = 0;
+  for (let k = 0; k < np; k++) { const cat = u8[i++], nm = uv(); px += sv(); py += sv(); pois.push({ cat, name: str[nm], x: px * Q, y: py * Q }); }
+  const npop = uv(), pop = []; px = 0; py = 0;
+  for (let k = 0; k < npop; k++) { px += sv(); py += sv(); pop.push({ x: px * Q, y: py * Q, v: uv() }); }
+  if (i !== u8.length) console.warn('decode length mismatch', i, u8.length);
+  return { str, b: { nb, off: bOff, t: bT, h: bH, f: bF, nm: bN, xy: xy.subarray(0, nv * 2) }, roads, water, areas, misc, pois, pop };
+}
+/* --- geometri chunk --- */
+function chunkTerrain(c) {
+  const n = c.n, d = c.dem, sx = (c.X1 - c.X0) / (n - 1), sy = (c.YN - c.YS) / (n - 1);
+  const nv = n * n + 4 * n, pos = new Float32Array(nv * 3), el = new Float32Array(nv), gr = new Float32Array(nv * 2);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const v = j * n + i;
+    pos[v * 3] = c.X0 + i * sx - c.OX; pos[v * 3 + 1] = c.YN - j * sy - c.OY; el[v] = d[v];
+    gr[v * 2] = (d[j * n + Math.min(i + 1, n - 1)] - d[j * n + Math.max(i - 1, 0)]) / (2 * sx);
+    gr[v * 2 + 1] = (d[Math.max(j - 1, 0) * n + i] - d[Math.min(j + 1, n - 1) * n + i]) / (2 * sy);
+  }
+  const idx = []; for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i, b = a + 1, cc = a + n, e = cc + 1; idx.push(a, cc, b, b, cc, e); }
+  // rok (skirt) di empat sisi untuk menutup celah antar chunk
+  let v = n * n; const ring = [];
+  for (let i = 0; i < n; i++) ring.push(i); for (let j = 1; j < n; j++) ring.push(j * n + n - 1);
+  for (let i = n - 2; i >= 0; i--) ring.push((n - 1) * n + i); for (let j = n - 2; j > 0; j--) ring.push(j * n);
+  const sk = [];
+  for (const r of ring) { pos[v * 3] = pos[r * 3]; pos[v * 3 + 1] = pos[r * 3 + 1]; pos[v * 3 + 2] = -600; el[v] = el[r]; gr[v * 2] = gr[r * 2]; gr[v * 2 + 1] = gr[r * 2 + 1]; sk.push(v++); }
+  for (let k = 0; k < ring.length; k++) { const a = ring[k], b = ring[(k + 1) % ring.length], A = sk[k], Bk = sk[(k + 1) % ring.length]; idx.push(a, A, b, b, A, Bk); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, v * 3), 3));
+  g.setAttribute('aElev', new THREE.BufferAttribute(el.subarray(0, v), 1));
+  g.setAttribute('aGrad', new THREE.BufferAttribute(gr.subarray(0, v * 2), 2));
+  g.setIndex(idx);
+  const m = new THREE.Mesh(g, terrainMat(false)); m.frustumCulled = false; m.renderOrder = 0;
+  return m;
+}
+function chunkBuildings(c) {
+  const B = c.data.b, nb = B.nb; if (!nb) return null;
+  const nv = B.off[nb];
+  let roofTri = 0; for (let b = 0; b < nb; b++) roofTri += B.off[b + 1] - B.off[b] - 2;
+  const pos = new Float32Array(nv * 2 * 3), base = new Float32Array(nv * 2), meta = new Float32Array(nv * 2 * 2);
+  const tri = new Uint32Array((nv * 2 + roofTri) * 3), lin = new Uint32Array(nv * 6);
+  const cx = new Float32Array(nb), cy = new Float32Array(nb), bz = new Float32Array(nb), ar = new Float32Array(nb);
+  let ti = 0, li = 0; const xy = B.xy;
+  for (let b = 0; b < nb; b++) {
+    const o = B.off[b], k = B.off[b + 1] - o, h = B.h[b];
+    let mn = 1e9, sx = 0, sy = 0, a2 = 0;
+    for (let m = 0; m < k; m++) {
+      const x = xy[(o + m) * 2], y = xy[(o + m) * 2 + 1], e = chunkElev(c, x + c.OX, y + c.OY);
+      if (e < mn) mn = e; sx += x; sy += y;
+      const nx = xy[(o + (m + 1) % k) * 2], ny = xy[(o + (m + 1) % k) * 2 + 1]; a2 += x * ny - nx * y;
+    }
+    cx[b] = sx / k; cy[b] = sy / k; bz[b] = mn; ar[b] = Math.abs(a2) / 2;
+    for (let m = 0; m < k; m++) {
+      const x = xy[(o + m) * 2], y = xy[(o + m) * 2 + 1], vb = (o + m) * 2, vt = vb + 1;
+      pos[vb * 3] = x; pos[vb * 3 + 1] = y; pos[vb * 3 + 2] = -1.5;
+      pos[vt * 3] = x; pos[vt * 3 + 1] = y; pos[vt * 3 + 2] = h;
+      base[vb] = base[vt] = mn; meta[vb * 2] = meta[vt * 2] = B.t[b]; meta[vb * 2 + 1] = meta[vt * 2 + 1] = b;
+      const nbm = (o + (m + 1) % k) * 2, ntm = nbm + 1;
+      tri[ti++] = vb; tri[ti++] = nbm; tri[ti++] = ntm; tri[ti++] = vb; tri[ti++] = ntm; tri[ti++] = vt;
+      lin[li++] = vt; lin[li++] = ntm; lin[li++] = vb; lin[li++] = nbm; lin[li++] = vb; lin[li++] = vt;
+    }
+    // atap
+    if (k === 3) { tri[ti++] = o * 2 + 1; tri[ti++] = (o + 1) * 2 + 1; tri[ti++] = (o + 2) * 2 + 1; }
+    else {
+      let convex = true, sgn = 0;
+      for (let m = 0; m < k && convex; m++) {
+        const a = o + m, bb = o + (m + 1) % k, cc = o + (m + 2) % k;
+        const cr = (xy[bb * 2] - xy[a * 2]) * (xy[cc * 2 + 1] - xy[bb * 2 + 1]) - (xy[bb * 2 + 1] - xy[a * 2 + 1]) * (xy[cc * 2] - xy[bb * 2]);
+        if (Math.abs(cr) < 1e-6) continue; const s = Math.sign(cr); if (!sgn) sgn = s; else if (s !== sgn) convex = false;
+      }
+      if (convex) for (let m = 1; m < k - 1; m++) { tri[ti++] = o * 2 + 1; tri[ti++] = (o + m) * 2 + 1; tri[ti++] = (o + m + 1) * 2 + 1; }
+      else {
+        const ct = []; for (let m = 0; m < k; m++) ct.push(new THREE.Vector2(xy[(o + m) * 2], xy[(o + m) * 2 + 1]));
+        let faces = []; try { faces = THREE.ShapeUtils.triangulateShape(ct, []); } catch (e) { faces = []; }
+        for (const f of faces) { if (ti + 3 > tri.length) break; tri[ti++] = (o + f[0]) * 2 + 1; tri[ti++] = (o + f[1]) * 2 + 1; tri[ti++] = (o + f[2]) * 2 + 1; }
+      }
+    }
+  }
+  const P = new THREE.BufferAttribute(pos, 3), BA = new THREE.BufferAttribute(base, 1), MA = new THREE.BufferAttribute(meta, 2);
+  const gf = new THREE.BufferGeometry(); gf.setAttribute('position', P); gf.setAttribute('aBase', BA); gf.setAttribute('aMeta', MA); gf.setIndex(new THREE.BufferAttribute(tri.subarray(0, ti), 1));
+  const ge = new THREE.BufferGeometry(); ge.setAttribute('position', P); ge.setAttribute('aBase', BA); ge.setAttribute('aMeta', MA); ge.setIndex(new THREE.BufferAttribute(lin, 1));
+  const [mf, me] = bldMats(c.id);
+  const faces = new THREE.Mesh(gf, mf), edges = new THREE.LineSegments(ge, me);
+  faces.frustumCulled = edges.frustumCulled = false; faces.renderOrder = 1; edges.renderOrder = 7;
+  c.bc = { cx, cy, bz, ar };
+  return [faces, edges];
+}
+function chunkLines(c, L0, o) {
+  const pos = [], el = [], cc = [], ds = [];
+  const step = c.n >= 129 ? 45 : c.n >= 65 ? 90 : c.n ? 170 : 500;
+  for (let r = 0; r < L0.cnt; r++) {
+    if (o.filter && !o.filter(L0.a[r])) continue;
+    const a = L0.off[r], b = L0.off[r + 1]; if (b - a < 2) continue;
+    let px = L0.xy[a * 2], py = L0.xy[a * 2 + 1], pe = chunkElev(c, px + c.OX, py + c.OY), acc = 0;
+    for (let m = a + 1; m < b; m++) {
+      const x = L0.xy[m * 2], y = L0.xy[m * 2 + 1], len = Math.hypot(x - px, y - py), k = Math.max(1, Math.ceil(len / step));
+      for (let s = 1; s <= k; s++) {
+        const qx = px + (x - px) * s / k, qy = py + (y - py) * s / k, qe = o.flat ? 0 : chunkElev(c, qx + c.OX, qy + c.OY);
+        pos.push(px + (x - px) * (s - 1) / k, py + (y - py) * (s - 1) / k, 0, qx, qy, 0);
+        el.push(o.flat ? 0 : pe, qe); cc.push(L0.a[r], L0.a[r]); ds.push(acc, acc + len / k); acc += len / k; pe = qe;
+      }
+      px = x; py = y;
+    }
+  }
+  if (!pos.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aElev', new THREE.Float32BufferAttribute(el, 1));
+  g.setAttribute('aC', new THREE.Float32BufferAttribute(cc, 1)); g.setAttribute('aDist', new THREE.Float32BufferAttribute(ds, 1));
+  const m = new THREE.LineSegments(g, o.mat); m.frustumCulled = false; m.renderOrder = o.order ?? 3;
+  return m;
+}
+const CATCOL = ['#ffffff','#ff4b4b','#ff7a7a','#ff9eb0','#ffd84a','#ffe680','#c9a7ff','#7dffb5','#b8b8ff','#8fc7ff','#6fa8ff','#9aa86a','#ffb347','#ffcf7a','#ff8f5a','#ffb08a','#7dffe0','#ff6f3c','#7ad7ff','#ff9de2','#ffffff','#5ee7ff','#a0f0ff','#ffd0a0','#9dff7a','#aaaaaa','#e0e0ff','#c0c8ff','#ff5050','#cccccc','#dddddd','#88ccaa','#ffe08a'];
+const SHARED = { poiMat: null, roadMat: null, waterMat: null, areaMat: null, miscMat: null, popMat: null, coastMat: null };
+function sharedMats() {
+  if (SHARED.roadMat) return SHARED;
+  SHARED.roadMat = lineMat({ road: true, cA: U.c_road, cB: U.c_road2, alpha: 0.9, lift: 0.6 });
+  SHARED.waterMat = lineMat({ cA: U.c_water, alpha: 0.85, lift: 0.4 });
+  SHARED.coastMat = lineMat({ cA: U.c_coast, alpha: 0.95, lift: 0.4 });
+  SHARED.areaMat = lineMat({ cA: U.c_bnd, alpha: 0.22, lift: 0.4 });
+  SHARED.miscMat = lineMat({ cA: U.c_edge, alpha: 0.55, lift: 0.5 });
+  SHARED.poiMat = pointMat({ size: MOBILE ? 7 : 6.5, cT: U.c_poi, tint: 0 });
+  SHARED.popMat = pillarMat(U.c_pop, { hot: 0.6, alpha: 0.7 });
+  return SHARED;
+}
+function buildChunk(c) {
+  const S = sharedMats(), D = c.data, g = new THREE.Group();
+  g.position.set(c.OX, c.OY, 0);
+  if (c.n) { c.terr = chunkTerrain(c); g.add(c.terr); }
+  const bl = chunkBuildings(c); if (bl) { c.bld = bl; g.add(bl[0], bl[1]); }
+  c.roadL = chunkLines(c, D.roads, { mat: S.roadMat, order: 3 }); if (c.roadL) g.add(c.roadL);
+  c.waterL = chunkLines(c, D.water, { mat: S.waterMat, order: 3 }); if (c.waterL) g.add(c.waterL);
+  c.areaW = chunkLines(c, D.areas, { mat: S.waterMat, filter: a => a <= 1 || a === 22, order: 3 }); if (c.areaW) g.add(c.areaW);
+  c.areaL = chunkLines(c, D.areas, { mat: S.areaMat, filter: a => !(a <= 1 || a === 22), order: 2 }); if (c.areaL) g.add(c.areaL);
+  c.coastL = chunkLines(c, D.misc, { mat: S.coastMat, filter: a => a === 7, flat: true, order: 4 }); if (c.coastL) g.add(c.coastL);
+  c.miscL = chunkLines(c, D.misc, { mat: S.miscMat, filter: a => a !== 7, order: 3 }); if (c.miscL) g.add(c.miscL);
+  // POI
+  if (D.pois.length) {
+    const n = D.pois.length, pos = new Float32Array(n * 3), el = new Float32Array(n), cl = new Float32Array(n * 3), tc = new THREE.Color();
+    D.pois.forEach((p, k) => { pos[k * 3] = p.x; pos[k * 3 + 1] = p.y; el[k] = chunkElev(c, p.x + c.OX, p.y + c.OY); tc.set(CATCOL[p.cat] || '#fff'); cl.set([tc.r, tc.g, tc.b], k * 3); });
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); pg.setAttribute('aElev', new THREE.BufferAttribute(el, 1)); pg.setAttribute('aCol', new THREE.BufferAttribute(cl, 3));
+    c.poiP = new THREE.Points(pg, S.poiMat); c.poiP.frustumCulled = false; c.poiP.renderOrder = 9; g.add(c.poiP);
+  }
+  // pilar populasi halus (Kontur r8 ~0,74 km²)
+  if (D.pop.length) {
+    const n = D.pop.length, pos = new Float32Array(n * 6), el = new Float32Array(n * 2), av = new Float32Array(n * 2), tp = new Float32Array(n * 2);
+    D.pop.forEach((p, k) => { pos.set([p.x, p.y, 0, p.x, p.y, 0], k * 6); el[2 * k] = el[2 * k + 1] = chunkElev(c, p.x + c.OX, p.y + c.OY); av[2 * k] = av[2 * k + 1] = Math.min(1, p.v / 9000); tp[2 * k + 1] = 1; });
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); pg.setAttribute('aElev', new THREE.BufferAttribute(el, 1)); pg.setAttribute('aV', new THREE.BufferAttribute(av, 1)); pg.setAttribute('aTop', new THREE.BufferAttribute(tp, 1));
+    c.popP = new THREE.LineSegments(pg, S.popMat); c.popP.frustumCulled = false; c.popP.renderOrder = 6; g.add(c.popP);
+  }
+  // label jalan, POI, gedung bernama
+  c.lab = chunkLabels(c);
+  c.group = g; G.chunks.add(g);
+  c.ready = true; c.state = 2; c.shown = true; setMask(c, true);
+  applyLayerVis(c);
+  heatDirty = true; labelsDirty = true; dirty = 2;
+}
+function chunkLabels(c) {
+  const D = c.data, out = [];
+  const R = D.roads, byName = new Map();
+  for (let r = 0; r < R.cnt; r++) { const nm = R.nm[r] || R.rf[r]; if (!nm) continue; (byName.get(nm) || byName.set(nm, []).get(nm)).push(r); }
+  for (const [nm, list] of byName) {
+    const name = D.str[nm];
+    for (const r of list) {
+      const a = R.off[r], b = R.off[r + 1]; let L0 = 0;
+      for (let m = a + 1; m < b; m++) L0 += Math.hypot(R.xy[m * 2] - R.xy[m * 2 - 2], R.xy[m * 2 + 1] - R.xy[m * 2 - 1]);
+      if (L0 < 45) continue;
+      const gap = 340; let next = Math.min(L0 / 2, gap / 2), acc = 0;
+      for (let m = a + 1; m < b && next < L0; m++) {
+        const x0 = R.xy[m * 2 - 2], y0 = R.xy[m * 2 - 1], x1 = R.xy[m * 2], y1 = R.xy[m * 2 + 1], sl = Math.hypot(x1 - x0, y1 - y0);
+        while (next <= acc + sl && next < L0) {
+          const t = (next - acc) / sl, x = x0 + (x1 - x0) * t + c.OX, y = y0 + (y1 - y0) * t + c.OY;
+          out.push({ k: 's', name, x, y, e: chunkElev(c, x, y), dx: (x1 - x0) / sl, dy: (y1 - y0) / sl, rc: R.a[r], pri: 30 + R.a[r] });
+          next += gap;
+        }
+        acc += sl;
+      }
+    }
+  }
+  for (const p of D.pois) if (p.name) out.push({ k: 'p', name: p.name, x: p.x + c.OX, y: p.y + c.OY, e: chunkElev(c, p.x + c.OX, p.y + c.OY), cat: p.cat, pri: 40 });
+  const B = D.b;
+  if (c.bc) for (let b = 0; b < B.nb; b++) if (B.nm[b]) out.push({ k: 'b', name: D.str[B.nm[b]], x: c.bc.cx[b] + c.OX, y: c.bc.cy[b] + c.OY, e: c.bc.bz[b], h: B.h[b], pri: 38 });
+  return out;
+}
+function disposeChunk(c) {
+  if (c.group) {
+    G.chunks.remove(c.group);
+    c.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== SHARED.roadMat && o.material !== SHARED.waterMat && o.material !== SHARED.areaMat && o.material !== SHARED.miscMat && o.material !== SHARED.poiMat && o.material !== SHARED.popMat && o.material !== SHARED.coastMat) o.material.dispose(); });
+  }
+  setMask(c, false);
+  Object.assign(c, { group: null, data: null, dem: null, bc: null, lab: null, bld: null, terr: null, grid: null, roadL: null, waterL: null, areaW: null, areaL: null, coastL: null, miscL: null, poiP: null, popP: null, ready: false, shown: false, state: 0 });
+  heatDirty = true; labelsDirty = true;
+}
+function focusPoint() {
+  const f = cam.d * Math.sin(cam.t) * 0.45;
+  return [cam.x + Math.sin(cam.h) * f, cam.y + Math.cos(cam.h) * f];
+}
+let lastChunkUpd = 0;
+const forced = new Set();
+function updateChunks(now) {
+  if (now - lastChunkUpd < 200) return; lastChunkUpd = now;
+  const showD = CFG.loadD * 1.35;
+  const want = [];
+  if (cam.d < CFG.loadD || forced.size) {
+    const [fx, fy] = focusPoint(), rad = clamp(cam.d * 1.25, 3500, 42000);
+    if (cam.d < CFG.loadD) {
+      const t0x = tileX(fx - rad), t1x = tileX(fx + rad), t0y = tileY(fy + rad), t1y = tileY(fy - rad);
+      for (let tx = t0x; tx <= t1x; tx++) for (let ty = t0y; ty <= t1y; ty++) {
+        const c = CHUNKS.get(tx * 8192 + ty); if (!c) continue;
+        const dx = Math.max(c.X0 - fx, 0, fx - c.X1), dy = Math.max(c.YS - fy, 0, fy - c.YN), dd = Math.hypot(dx, dy);
+        if (dd <= rad) want.push([dd, c]);
+      }
+    }
+    for (const k of forced) { const c = CHUNKS.get(k); if (c) want.push([-1, c]); }
+  }
+  want.sort((a, b) => a[0] - b[0]);
+  const keep = new Set(want.slice(0, CFG.maxChunks).map(w => w[1]));
+  let loading = 0; for (const c of CHUNKS.values()) if (c.state === 1) loading++;
+  for (const c of keep) { c.used = now; if (c.state === 0 && loading < 6) { loading++; loadChunk(c); } }
+  // tampil/sembunyi
+  for (const c of CHUNKS.values()) if (c.ready) {
+    const vis = cam.d < showD || forced.has(c.key);
+    if (vis !== c.shown) { c.shown = vis; c.group.visible = vis; setMask(c, vis); heatDirty = true; labelsDirty = true; }
+  }
+  // buang yang jauh bila melebihi batas
+  const loaded = [...CHUNKS.values()].filter(c => c.ready);
+  if (loaded.length > CFG.maxChunks) {
+    loaded.filter(c => !keep.has(c)).sort((a, b) => a.used - b.used).slice(0, loaded.length - CFG.maxChunks).forEach(disposeChunk);
+  }
+  loadStat.want = keep.size; loadStat.ready = [...keep].filter(c => c.ready).length;
+}
+function stepBuild() {
+  const t0 = performance.now();
+  while (buildQ.length && performance.now() - t0 < 14) { const c = buildQ.shift(); if (c.data && !c.ready) buildChunk(c); }
+}
+/* tunggu chunk di sekitar titik (untuk pindai / rute) */
+async function ensureArea(x, y, r) {
+  const keys = [];
+  for (let tx = tileX(x - r); tx <= tileX(x + r); tx++) for (let ty = tileY(y + r); ty <= tileY(y - r); ty++) if (CHUNKS.has(tx * 8192 + ty)) keys.push(tx * 8192 + ty);
+  if (keys.length > 64) keys.length = 64;
+  keys.forEach(k => forced.add(k));
+  const t0 = performance.now();
+  await new Promise(res => { const chk = () => { const ok = keys.every(k => { const c = CHUNKS.get(k); return c.ready || c.state === 3; }); if (ok || performance.now() - t0 > 45000) res(); else setTimeout(chk, 120); }; chk(); });
+  return keys.map(k => CHUNKS.get(k)).filter(c => c.ready);
+}
+function releaseForced() { forced.clear(); }
+/* --- peta panas lokal (populasi + kepadatan bangunan) --- */
+let heatDirty = true, heatTex = null, heatInfo = null, lastHeatC = [0, 0];
+function updateLocalHeat() {
+  if (!heatDirty) return; heatDirty = false;
+  const shown = [...CHUNKS.values()].filter(c => c.ready && c.shown);
+  if (!shown.length) { U.uHeatLT.value.set(0, -9, 0, -9); heatInfo = null; return; }
+  const N = 192, side = 64000, cx = Math.round(cam.x / 4000) * 4000, cy = Math.round(cam.y / 4000) * 4000;
+  const x0 = cx - side / 2, y0 = cy + side / 2, cell = side / N, f = new Float32Array(N * N);
+  for (const c of shown) {
+    const D = c.data;
+    for (const p of D.pop) { const i = ((p.x + c.OX - x0) / cell) | 0, j = ((y0 - p.y - c.OY) / cell) | 0; if (i >= 0 && j >= 0 && i < N && j < N) f[j * N + i] += p.v * 0.6; }
+    if (c.bc) for (let b = 0; b < D.b.nb; b++) { const i = ((c.bc.cx[b] + c.OX - x0) / cell) | 0, j = ((y0 - c.bc.cy[b] - c.OY) / cell) | 0; if (i >= 0 && j >= 0 && i < N && j < N) f[j * N + i] += 2.2; }
+  }
+  const bl = blur(f, N, N, 3); let mx = 0, mi = 0; for (let i = 0; i < bl.length; i++) if (bl[i] > mx) { mx = bl[i]; mi = i; }
+  if (!heatTex) { heatTex = new THREE.DataTexture(new Uint8Array(N * N * 4), N, N, THREE.RGBAFormat); heatTex.magFilter = heatTex.minFilter = THREE.LinearFilter; U.uHeatL.value = heatTex; }
+  const data = heatTex.image.data, sc = Math.max(mx, 40);
+  for (let i = 0; i < N * N; i++) { data[i * 4] = clamp(Math.pow(bl[i] / sc, 0.85) * 255, 0, 255); data[i * 4 + 3] = 255; }
+  heatTex.needsUpdate = true;
+  U.uHeatLT.value.set(1 / side, -x0 / side, -1 / side, y0 / side);
+  heatInfo = mx > 0 ? { x: x0 + ((mi % N) + 0.5) * cell, y: y0 - (Math.floor(mi / N) + 0.5) * cell, v: mx } : null;
+  if (heatInfo) { const np = nearestPlace(heatInfo.x, heatInfo.y, 5, 6000); heatInfo.name = np ? np.name : ''; heatInfo.e = elevAt(heatInfo.x, heatInfo.y); }
+  lastHeatC = [cx, cy];
+}
+
+/* =====================================================================
+   9. LABEL (DOM, dengan cegah-tumpuk)
+   ===================================================================== */
+const LBL = { el: $('labels'), pool: [], placed: [] };
+let labelsDirty = true, lastLabelCam = '';
+const PLACE_CLS = ['city','town','vil','vil','vil','vil','vil','town','reg','prov'];
+const STAT = { places: [], provs: [], regs: [], peaks: [], airports: [], lakes: [], rivers: [], grid: new Map() };
+function prepStatic() {
+  const B = BASE;
+  for (const p of B.places) {
+    const [k, ni, x, y, pop, cap] = p; if (ni < 0) continue;
+    const X = x * QB, Y = y * QB;
+    const pri = k === 0 ? (cap ? 2 : 4) : k === 1 ? 8 : k === 7 ? 10 : k === 2 ? 14 : k === 3 ? 18 : k === 5 ? 20 : k === 4 ? 22 : k === 6 ? 24 : 26;
+    const maxD = k === 0 ? 4.5e6 : k === 1 ? 7e5 : k === 7 ? 4e5 : k === 2 ? 40000 : k === 3 ? 90000 : k === 5 ? 18000 : k === 4 ? 30000 : k === 6 ? 20000 : 3e5;
+    if (k === 8) continue;
+    const o = { k: 'pl', kind: k, name: STR[ni], x: X, y: Y, e: islandElev(X, Y), pop, pri, maxD, cls: PLACE_CLS[k] || 'vil' };
+    STAT.places.push(o);
+    const gk = Math.floor(X / 50000) * 100000 + Math.floor(Y / 50000); (STAT.grid.get(gk) || STAT.grid.set(gk, []).get(gk)).push(o);
+  }
+  for (const p of B.provs) STAT.provs.push({ k: 'pv', name: p.n, x: p.lp[0] * QB, y: p.lp[1] * QB, e: 0, pri: 0, cls: 'prov', ref: p });
+  for (const r of B.regs) STAT.regs.push({ k: 'rg', name: r.n.replace(/^Kabupaten /, 'Kab. ').replace(/ District$/, ''), x: r.lp[0] * QB, y: r.lp[1] * QB, e: 0, pri: 6, cls: 'reg', ref: r });
+  for (const p of B.peaks) { if (p[0] < 0) continue; const X = p[1] * QB, Y = p[2] * QB; STAT.peaks.push({ k: 'pk', name: STR[p[0]] + (p[3] ? ' ' + fmt(p[3]) + ' m' : ''), x: X, y: Y, e: islandElev(X, Y), ele: p[3], pri: p[3] > 4000 ? 5 : 28, maxD: p[3] > 4000 ? 9e5 : p[3] > 3000 ? 2.2e5 : 45000, cls: 'peak' }); }
+  for (const a of B.airports) { if (a[0] < 0) continue; const X = a[1] * QB, Y = a[2] * QB; STAT.airports.push({ k: 'ap', name: (a[3] ? a[3] + ' · ' : '') + STR[a[0]], x: X, y: Y, e: islandElev(X, Y), iata: a[3], icao: a[4], pri: a[3] ? 12 : 30, maxD: a[3] ? 3.5e5 : 40000, cls: 'air', raw: a }); }
+  for (const l of B.lakes) { if (l[0] < 0) continue; const xy = undelta(l, 2); let sx = 0, sy = 0; const n = xy.length / 2; for (let i = 0; i < n; i++) { sx += xy[2 * i]; sy += xy[2 * i + 1]; } STAT.lakes.push({ k: 'lk', name: STR[l[0]], x: sx / n, y: sy / n, e: 0, pri: 16, maxD: l[1] > 3e7 ? 6e5 : 1.2e5, cls: 'water' }); }
+  for (const r of B.rivers) { if (r[0] < 0) continue; const xy = undelta(r, 1), n = xy.length / 2; if (n < 6) continue; const m = n >> 1; STAT.rivers.push({ k: 'rv', name: STR[r[0]], x: xy[2 * m], y: xy[2 * m + 1], e: islandElev(xy[2 * m], xy[2 * m + 1]), pri: 24, maxD: 2.5e5, minD: 8000, cls: 'water' }); }
+}
+function lblEl(i) {
+  if (!LBL.pool[i]) { const d = document.createElement('div'); d.className = 'lb'; LBL.el.appendChild(d); LBL.pool[i] = { el: d, txt: '', cls: '', vis: false }; }
+  return LBL.pool[i];
+}
+const _p = new THREE.Vector3();
+function scr(x, y, z) {
+  _p.set(x, y, z).project(camera);
+  if (_p.z > 1 || _p.z < -1) return null;
+  return [(_p.x + 1) / 2 * VW, (1 - _p.y) / 2 * VH];
+}
+const EXTRA = [];  // label alat (pindai, rute, ukur, sapu)
+function updateLabels(force) {
+  const key = camera.matrixWorld.elements.map(v => v.toFixed(2)).join(',') + VW + VH + U.uExag.value;
+  if (!force && !labelsDirty && key === lastLabelCam) return;
+  lastLabelCam = key; labelsDirty = false;
+  const d = cam.d, ex = U.uExag.value, cands = [];
+  const zOf = o => (U.uSonar.value > 0.5 ? 0 : Math.max(o.e, 0) * ex);
+  for (const o of EXTRA) cands.push(o);
+  if (LAYERS.panas && heatInfo && d < 40000 && d > 1200) cands.push({ name: 'PUNCAK PANAS', sub: (heatInfo.name || 'KEPADATAN MAKS').toUpperCase(), x: heatInfo.x, y: heatInfo.y, e: heatInfo.e, pri: 1, cls: 'tag', lead: true });
+  if (d > 2.6e5 && d < 3.8e6) for (const o of STAT.provs) cands.push(o);
+  if (d > 6e4 && d < 1.1e6) for (const o of STAT.regs) cands.push(o);
+  // tempat: dari grid sekitar fokus
+  const [fx, fy] = focusPoint(), rad = d * 3.2;
+  if (rad > 1.2e6) { for (const o of STAT.places) if (o.kind <= 1 && d < o.maxD) cands.push(o); }
+  else {
+    const g0x = Math.floor((fx - rad) / 50000), g1x = Math.floor((fx + rad) / 50000), g0y = Math.floor((fy - rad) / 50000), g1y = Math.floor((fy + rad) / 50000);
+    for (let gx = g0x; gx <= g1x; gx++) for (let gy = g0y; gy <= g1y; gy++) { const a = STAT.grid.get(gx * 100000 + gy); if (a) for (const o of a) if (d < o.maxD) cands.push(o); }
+  }
+  if (LAYERS.terrain) for (const o of STAT.peaks) if (d < o.maxD) cands.push(o);
+  for (const o of STAT.airports) if (d < o.maxD) cands.push(o);
+  if (LAYERS.air) { for (const o of STAT.lakes) if (d < o.maxD) cands.push(o); for (const o of STAT.rivers) if (d < o.maxD && d > o.minD) cands.push(o); }
+  if (d < 9000) for (const c of CHUNKS.values()) if (c.ready && c.shown && c.lab) {
+    for (const o of c.lab) {
+      if (o.k === 's' && (!LAYERS.namaJalan || d > (o.rc <= 3 ? 9000 : o.rc <= 6 ? 4200 : 1800))) continue;
+      if (o.k === 'p' && (!LAYERS.poi || d > 2600)) continue;
+      if (o.k === 'b' && d > 3200) continue;
+      cands.push(o);
+    }
+  }
+  cands.sort((a, b) => a.pri - b.pri);
+  const placed = reservedRects().slice(); let used = 0;
+  const maxL = MOBILE ? 70 : 150;
+  for (const o of cands) {
+    if (used >= maxL) break;
+    const z = o.z3 != null ? o.z3 : zOf(o) + (o.h || 0) + (o.lift || 0);
+    const s = scr(o.x, o.y, z); if (!s) continue;
+    const [sx, sy] = s; if (sx < -40 || sy < -20 || sx > VW + 40 || sy > VH + 20) continue;
+    let ang = 0, txt = o.name, cls = o.cls || (o.k === 's' ? 'street' : o.k === 'p' ? 'poi' : o.k === 'b' ? 'poi' : 'vil');
+    if (o.k === 's') {
+      const s2 = scr(o.x + o.dx * 20, o.y + o.dy * 20, z); if (!s2) continue;
+      ang = Math.atan2(s2[1] - sy, s2[0] - sx); if (ang > Math.PI / 2) ang -= Math.PI; if (ang < -Math.PI / 2) ang += Math.PI;
+    }
+    const fs = cls === 'prov' ? 15 : 12, cw = cls === 'prov' ? fs * 0.95 : fs * 0.66;
+    const w = txt.length * cw + 6, h = fs + 6;
+    const ca = Math.abs(Math.cos(ang)), sa = Math.abs(Math.sin(ang)), bw = w * ca + h * sa, bh = w * sa + h * ca;
+    const off = o.lead ? [16, -22] : o.k === 's' ? [0, 0] : [6, -8];
+    const cxs = sx + off[0] + (o.k === 's' ? 0 : w / 2), cys = sy + off[1];
+    const r = [cxs - bw / 2, cys - bh / 2, cxs + bw / 2, cys + bh / 2];
+    let hit = false;
+    if (!o.force) for (const q of placed) if (r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]) { hit = true; break; }
+    if (hit) continue;
+    placed.push(r);
+    const L1 = lblEl(used++);
+    const fullCls = 'lb ' + cls + (o.mk ? ' mk' : '') + (o.lead ? ' lead' : '');
+    const html = o.sub ? esc(txt) + '<small>' + esc(o.sub) + '</small>' : null;
+    const sig = fullCls + '|' + txt + '|' + (o.sub || '');
+    if (L1.sig !== sig) { L1.sig = sig; L1.el.className = fullCls; if (html) L1.el.innerHTML = html; else L1.el.textContent = txt; }
+    L1.el.style.transform = o.k === 's' ? `translate(${sx}px,${sy}px) translate(-50%,-50%) rotate(${ang}rad)` : `translate(${sx + off[0]}px,${sy + off[1]}px) translateY(-50%)`;
+    if (!L1.vis) { L1.el.style.display = ''; L1.vis = true; }
+    L1.o = o; L1.sx = sx; L1.sy = sy;
+  }
+  for (let i = used; i < LBL.pool.length; i++) { const L1 = LBL.pool[i]; if (L1.vis) { L1.el.style.display = 'none'; L1.vis = false; L1.o = null; } }
+  LBL.used = used;
+}
+let resv = [], resvT = -1e9;
+function reservedRects() {
+  const now = performance.now(); if (now - resvT < 400) return resv; resvT = now; resv = [];
+  for (const id of ['hTL', 'hTR', 'tools', 'search', 'presets', 'hBR', 'hRx', 'panel', 'hWp', 'tip', 'src']) {
+    const r = $(id).getBoundingClientRect(); if (r.width > 0 && r.height > 0) resv.push([r.left - 4, r.top - 4, r.right + 4, r.bottom + 4]);
+  }
+  return resv;
+}
+function labelHit(sx, sy) {
+  let best = null, bd = 18;
+  for (let i = 0; i < (LBL.used || 0); i++) { const L1 = LBL.pool[i]; if (!L1.o) continue; const d = Math.hypot(L1.sx - sx, L1.sy - sy); if (d < bd) { bd = d; best = L1.o; } }
+  return best;
+}
+
+/* =====================================================================
+   10. HUD
+   ===================================================================== */
+let frameNo = 0, rxQ = null, hudMode = 'AREA', hudCode = '';
+function rx(msg) {
+  const el = $('rx'); clearInterval(rxQ); let i = 0; el.textContent = '';
+  const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  if (reduce) { el.textContent = msg; return; }
+  const t0 = performance.now();
+  rxQ = setInterval(() => { i = Math.ceil((performance.now() - t0) / 9); el.textContent = msg.slice(0, i); if (i >= msg.length) clearInterval(rxQ); }, 16);
+}
+function setHudMode(m, code) { hudMode = m; $('hMode').textContent = m; if (code) hudCode = code; }
+function witClock() { const t = new Date(Date.now() + 9 * 3600e3); return pad(t.getUTCHours(), 2) + ':' + pad(t.getUTCMinutes(), 2) + ':' + pad(t.getUTCSeconds(), 2); }
+let lastHud = 0, statLines = null;
+function setStat(lines) { statLines = lines; renderStat(); }
+function renderStat() {
+  const lines = statLines || [
+    ['L1 TERRAIN ' + (LAYERS.terrain ? 'ON' : 'OFF'), 'a'], ['L2 POP 400M (KONTUR) ' + (LAYERS.populasi ? 'ON' : 'OFF'), 'a'],
+    ['L3 STRUKTUR OSM ' + (LAYERS.bangunan ? 'ON' : 'OFF'), ''], ['L4 KERAMAIAN SIM ' + (LAYERS.keramaian ? 'ON' : 'OFF'), '']];
+  $('hStat').innerHTML = lines.map(l => `<div class="${l[1] || ''}">${esc(l[0])}</div>`).join('');
+}
+function buildAltScale() {
+  const el = $('hAlt'); let h = '<div class="cap">ALT</div><div class="ax"></div>';
+  const ticks = [[5000, '+5000'], [4000, '+4000'], [3000, '+3000'], [2000, '+2000'], [1000, '+1000'], [0, 'SL'], [-1000, '-1000'], [-2000, '-2000']];
+  for (const [v, t] of ticks) { const p = (5000 - v) / 7000 * 100; h += `<div class="tk" style="top:${p}%"></div><div class="tl" style="top:${p}%">${t}</div>`; }
+  h += '<div class="mk" id="altMk"></div>'; el.innerHTML = h;
+}
+function updateHud(now) {
+  if (now - lastHud < 120) return; lastHud = now;
+  frameNo++;
+  $('hClock').textContent = witClock();
+  const ready = [...CHUNKS.values()].filter(c => c.ready).length;
+  $('hLink').textContent = 'FR ' + pad(frameNo % 100000, 5) + '  CHUNK ' + ready + '/' + CFG.maxChunks;
+  $('hRng').textContent = cam.d < 1000 ? pad(cam.d, 4) + ' M' : (cam.d < 1e5 ? (cam.d / 1000).toFixed(1).padStart(4, '0') : fmt(cam.d / 1000)) + ' KM';
+  $('hTlt').textContent = pad(cam.t * R2D, 2);
+  const hdg = ((cam.h * R2D) % 360 + 360) % 360;
+  $('hHdg').textContent = pad(hdg, 3);
+  $('hCode').textContent = hudCode || 'PPA-' + pad(hdg, 3);
+  const e = elevAt(cam.x, cam.y), mk = $('altMk'); if (mk) mk.style.top = clamp((5000 - e) / 7000 * 100, 0, 100) + '%';
+  // loading
+  const ld = $('hLoad'), busy = loadStat.want > 0 && loadStat.ready < loadStat.want;
+  ld.classList.toggle('on', busy);
+  if (busy) {
+    const pc = loadStat.ready / Math.max(1, loadStat.want) * 100;
+    $('lPc').textContent = pad(pc, 3); $('lBar').style.width = pc + '%';
+    $('lTile').textContent = loadStat.ready + '/' + loadStat.want; $('lSeg').textContent = fmt(NET.bytes);
+    $('lLvl').textContent = pad(Math.max(0, e), 4) + ' M'; $('lFr').textContent = fmt(clamp(cam.d * 1.25, 3500, 42000) / 1000) + ' KM';
+  }
+}
+
+/* =====================================================================
+   11. LAPISAN & MODE PENGLIHATAN
+   ===================================================================== */
+function applyLayerVis(c) {
+  const s = c.shown;
+  if (c.terr) c.terr.visible = LAYERS.terrain;
+  if (c.bld) { c.bld[0].visible = c.bld[1].visible = LAYERS.bangunan; }
+  if (c.roadL) c.roadL.visible = LAYERS.jalan;
+  for (const k of ['waterL', 'areaW', 'coastL']) if (c[k]) c[k].visible = LAYERS.air || k === 'coastL';
+  if (c.areaL) c.areaL.visible = LAYERS.batas;
+  if (c.poiP) c.poiP.visible = LAYERS.poi;
+  if (c.popP) c.popP.visible = LAYERS.populasi;
+  if (c.group) c.group.visible = s;
+}
+function applyLayers() {
+  if (L.terrain) {
+    L.terrain.visible = LAYERS.terrain; L.ocean.visible = vision !== 'sonar';
+    L.rivers.visible = L.lakes.visible = LAYERS.air;
+    L.prov.visible = L.reg.visible = L.border.visible = LAYERS.batas;
+    L.roads.visible = LAYERS.jalan; L.pop.visible = LAYERS.populasi; L.rain.visible = LAYERS.hujan;
+  }
+  U.uContOn.value = LAYERS.kontur ? 1 : 0; U.uHeatOn.value = LAYERS.panas ? 1 : 0; U.uClassify.value = LAYERS.warnaFungsi ? 1 : 0;
+  for (const c of CHUNKS.values()) if (c.ready) applyLayerVis(c);
+  if (crowd) crowd.pts.visible = LAYERS.keramaian;
+  labelsDirty = true; dirty = 2; renderStat();
+  store('layers', LAYERS);
+}
+let vision = CFG.vision;
+function setVision(v) {
+  vision = VIS[v] ? v : 'fui'; const P = VIS[vision];
+  for (const k in P) if (U['c_' + k]) U['c_' + k].value.set(P[k]);
+  renderer.setClearColor(P.bg); document.body.dataset.vis = vision;
+  U.uSonar.value = vision === 'sonar' ? 1 : 0;
+  if (L.ocean) L.ocean.visible = vision !== 'sonar';
+  if (SHARED.poiMat) SHARED.poiMat.uniforms.uTint.value = vision === 'fui' ? 0 : 0.85;
+  if (crowd) crowd.mat.uniforms.uSize.value = vision === 'thermal' ? 4.2 : vision === 'night' ? 3.2 : 2.4;
+  $('tVisL').textContent = P.name;
+  labelsDirty = true; dirty = 2; store('vision', vision);
+}
+function cycleVision() { const i = VIS_ORDER.indexOf(vision); setVision(VIS_ORDER[(i + 1) % VIS_ORDER.length]); rx('Mode penglihatan: ' + VIS[vision].name + '.'); }
+
+/* =====================================================================
+   12. KERAMAIAN (simulasi partikel di jalan — bukan data nyata)
+   ===================================================================== */
+let crowd = null;
+function initCrowd() {
+  const N = CFG.crowd; if (!N) return;
+  const pos = new Float32Array(N * 3), el = new Float32Array(N), cl = new Float32Array(N * 3).fill(1);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('aElev', new THREE.BufferAttribute(el, 1).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('aCol', new THREE.BufferAttribute(cl, 3));
+  const mat = pointMat({ size: 2.4, cT: U.c_crowd, tint: 1, add: true, alpha: 0.95 });
+  const pts = new THREE.Points(g, mat); pts.frustumCulled = false; pts.renderOrder = 10; scene.add(pts);
+  crowd = { N, pts, mat, S: null, p: new Float32Array(N * 4), cx0: 0, cy0: 0, last: -1e9, sig: -1, on: false };
+}
+function crowdSegments() {
+  const segs = []; const [fx, fy] = [cam.x, cam.y]; const r = clamp(cam.d * 1.6, 600, 4500);
+  for (const c of CHUNKS.values()) {
+    if (!c.ready || !c.shown) continue;
+    const R0 = c.data.roads;
+    for (let k = 0; k < R0.cnt; k++) {
+      const cls = R0.a[k]; const w = cls <= 2 ? 6 : cls <= 4 ? 4 : cls <= 6 ? 2.2 : cls === 10 ? 1.4 : 0.8;
+      for (let m = R0.off[k] + 1; m < R0.off[k + 1]; m++) {
+        const x0 = R0.xy[m * 2 - 2] + c.OX, y0 = R0.xy[m * 2 - 1] + c.OY, x1 = R0.xy[m * 2] + c.OX, y1 = R0.xy[m * 2 + 1] + c.OY;
+        if (Math.hypot((x0 + x1) / 2 - fx, (y0 + y1) / 2 - fy) > r) continue;
+        const len = Math.hypot(x1 - x0, y1 - y0); if (len < 2) continue;
+        segs.push([x0, y0, x1, y1, len, len * w, c]);
+      }
+    }
+  }
+  let tot = 0; for (const s of segs) { tot += s[5]; s[7] = tot; }
+  return { segs, tot };
+}
+function crowdRespawn(i) {
+  const S = crowd.S, P = crowd.p, el = crowd.pts.geometry.attributes.aElev.array;
+  const r = Math.random() * S.tot; let lo = 0, hi = S.segs.length - 1;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (S.segs[m][7] < r) lo = m + 1; else hi = m; }
+  const s = S.segs[lo];
+  P[i * 4] = lo; P[i * 4 + 1] = Math.random(); P[i * 4 + 2] = (Math.random() < 0.5 ? -1 : 1) * (1.0 + Math.random() * 1.2) * (s[5] / s[4] > 3 ? 6 : 1);
+  P[i * 4 + 3] = (Math.random() - 0.5) * 5;
+  el[i] = chunkElev(s[6], s[0], s[1]);
+}
+function stepCrowd(dt, now) {
+  if (!crowd) return;
+  const active = LAYERS.keramaian && cam.d < 9000;
+  crowd.pts.visible = active;
+  if (!active) { crowd.on = false; return; }
+  let sig = 0; for (const c of CHUNKS.values()) if (c.ready && c.shown) sig++;
+  const moved = !crowd.on || Math.hypot(cam.x - crowd.cx0, cam.y - crowd.cy0) > cam.d * 0.8;
+  if ((moved || sig !== crowd.sig) && (!crowd.on || now - crowd.last > 700)) {
+    const S = crowdSegments(); crowd.last = now; crowd.sig = sig;
+    if (!S.segs.length) { crowd.pts.visible = false; crowd.on = false; return; }
+    crowd.S = S; crowd.on = true; crowd.cx0 = cam.x; crowd.cy0 = cam.y; crowd.pts.position.set(cam.x, cam.y, 0);
+    for (let i = 0; i < crowd.N; i++) crowdRespawn(i);
+  }
+  const S = crowd.S; if (!S) return;
+  const pos = crowd.pts.geometry.attributes.position.array, el = crowd.pts.geometry.attributes.aElev.array, P = crowd.p;
+  for (let i = 0; i < crowd.N; i++) {
+    const s = S.segs[P[i * 4] | 0]; if (!s) { crowdRespawn(i); continue; }
+    P[i * 4 + 1] += P[i * 4 + 2] * dt / s[4];
+    if (P[i * 4 + 1] > 1 || P[i * 4 + 1] < 0) { crowdRespawn(i); continue; }
+    const t = P[i * 4 + 1], x = s[0] + (s[2] - s[0]) * t, y = s[1] + (s[3] - s[1]) * t;
+    const off = P[i * 4 + 3];
+    pos[i * 3] = x - crowd.pts.position.x + (s[3] - s[1]) / s[4] * off; pos[i * 3 + 1] = y - crowd.pts.position.y - (s[2] - s[0]) / s[4] * off;
+    if ((frameNo + i) % 8 === 0) el[i] = chunkElev(s[6], x, y);
+  }
+  crowd.pts.geometry.attributes.position.needsUpdate = true; crowd.pts.geometry.attributes.aElev.needsUpdate = true;
+}
+
+/* =====================================================================
+   13. ALAT DETEKTOR
+   ===================================================================== */
+let tool = 'info';
+const TOOLS = { info: 'tInfo', scan: 'tScan', sweep: 'tSweep', route: 'tRoute', meas: 'tMeas', prof: 'tProf' };
+const TIPS = { scan: 'PINDAI · KLIK TITIK UNTUK MEMINDAI RADIUS', route: 'RUTE · KLIK TITIK AWAL', meas: 'UKUR · KLIK TITIK-TITIK, KLIK "SELESAI" DI PANEL', prof: 'PROFIL · KLIK TITIK A' };
+function setTool(t) {
+  tool = t;
+  for (const k in TOOLS) $(TOOLS[k]).setAttribute('aria-pressed', String(k === t));
+  const tip = $('tip'); tip.textContent = TIPS[t] || ''; tip.classList.toggle('on', !!TIPS[t]);
+  if (t === 'sweep') openSweep();
+  if (t === 'route') { route.pts = []; }
+  if (t === 'meas') { meas.pts = []; meas.closed = false; drawMeas(); openMeas(); }
+  if (t === 'prof') { prof.pts = []; }
+  setHudMode({ info: 'AREA', scan: 'SCAN', sweep: 'SWEEP', route: 'VECTOR', meas: 'MEASURE', prof: 'SUB-SURFACE' }[t]);
+}
+for (const k in TOOLS) $(TOOLS[k]).addEventListener('click', () => setTool(tool === k && k !== 'info' ? 'info' : k));
+
+/* ---------- panel ---------- */
+let panelRows = null;
+function openPanel(kick, title, sub, html, rows) {
+  $('pKick').textContent = kick; $('pTitle').textContent = title; $('pSub').textContent = sub || '';
+  $('pBody').innerHTML = html; $('panel').classList.add('on'); $('pBody').scrollTop = 0;
+  panelRows = rows || null; $('tLay').setAttribute('aria-pressed', String(kick === 'LAPISAN'));
+  resvT = -1e9; labelsDirty = true;
+}
+function closePanel() { $('panel').classList.remove('on'); panelRows = null; $('tLay').setAttribute('aria-pressed', 'false'); resvT = -1e9; labelsDirty = true; }
+$('pX').addEventListener('click', () => {
+  const k = $('pKick').textContent; closePanel(); clearScan();
+  if (k.startsWith('VEKTOR')) { clearRoute(); route.pts = []; }
+  if (k === 'UKUR') { meas.pts = []; meas.closed = false; drawMeas(); }
+  if (k.startsWith('PENAMPANG')) clearProf();
+});
+function clearAll() { closePanel(); clearScan(); clearRoute(); route.pts = []; meas.pts = []; meas.closed = false; drawMeas(); clearProf(); EXTRA.length = 0; setStat(null); labelsDirty = true; }
+addEventListener('claude:export', e => { if (panelRows && e.detail && e.detail.setRows) e.detail.setRows('#pBody', panelRows); });
+function bars(rows, o = {}) {
+  const mx = Math.max(1, ...rows.map(r => r[1]));
+  return `<div class="bars">${rows.map((r, i) => `<div class="bar${(o.hi != null ? o.hi === i : i === 0 && o.top) ? ' hi' : ''}"><span title="${esc(r[0])}">${esc(r[0])}</span><i><u style="width:${(r[1] / mx * 100).toFixed(1)}%"></u></i><b>${esc(r[2] ?? fmt(r[1]))}</b></div>`).join('')}</div>`;
+}
+const kv = rows => `<dl class="kv">${rows.map(r => `<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>`;
+const BT_NAMES = ['Umum (tak berlabel)','Rumah','Pondok / gudang kecil','Komersial / toko','Kantor / publik','Pendidikan','Kesehatan','Gereja','Masjid','Ibadah lain','Industri / gudang','Apartemen / hotel','Transportasi','Olahraga','Militer','Atap / garasi','Konstruksi'];
+const RC_NAMES = ['Tol','Arteri utama (trunk)','Primer','Sekunder','Tersier','Jalan desa','Permukiman','Jalan lingkungan','Servis','Jalan tanah (track)','Setapak / trotoar','Dalam pembangunan'];
+
+/* ---------- lokasi: provinsi / kabupaten / tempat terdekat ---------- */
+const RINGS = { provs: [], regs: [] };
+function prepRings() {
+  for (const p of BASE.provs) RINGS.provs.push({ ref: p, rings: p.rings.map(r => undelta(r)) });
+  for (const r of BASE.regs) RINGS.regs.push({ ref: r, rings: r.rings.map(a => undelta(a)) });
+  for (const set of [RINGS.provs, RINGS.regs]) for (const o of set) { let a = 1e18, b = 1e18, c = -1e18, d = -1e18; for (const r of o.rings) for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); b = Math.min(b, r[i + 1]); c = Math.max(c, r[i]); d = Math.max(d, r[i + 1]); } o.bb = [a, b, c, d]; }
+}
+function pip(r, x, y) { let ins = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) { const xi = r[i], yi = r[i + 1], xj = r[j], yj = r[j + 1]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) ins = !ins; } return ins; }
+function whereIs(x, y) {
+  const f = set => { for (const o of set) { if (x < o.bb[0] || x > o.bb[2] || y < o.bb[1] || y > o.bb[3]) continue; for (const r of o.rings) if (pip(r, x, y)) return o.ref; } return null; };
+  return { prov: f(RINGS.provs), reg: f(RINGS.regs) };
+}
+function nearestPlace(x, y, maxKind = 6, maxDist = 60000) {
+  let best = null, bd = maxDist;
+  for (const o of STAT.places) { if (o.kind > maxKind) continue; const d = Math.hypot(o.x - x, o.y - y) * (o.kind <= 1 ? 0.6 : 1); if (d < bd) { bd = d; best = o; } }
+  return best;
+}
+function locLine(x, y) { const w = whereIs(x, y), p = nearestPlace(x, y, 4, 40000); return [p ? p.name : null, w.reg ? w.reg.n : null, w.prov ? w.prov.n : null].filter(Boolean).join(' · '); }
+
+/* ---------- INFO: bangunan / label / titik ---------- */
+function bldAt(x, y) {
+  const c = CHUNKS.get(tileX(x) * 8192 + tileY(y));
+  if (!c || !c.ready || !c.shown || !c.bc || !LAYERS.bangunan) return null;
+  const B = c.data.b, lx = x - c.OX, ly = y - c.OY;
+  if (!c.grid) {
+    const G0 = 48, grid = new Map(), cs = (c.X1 - c.X0) / G0 + 1;
+    for (let b = 0; b < B.nb; b++) {
+      let a0 = 1e9, b0 = 1e9, a1 = -1e9, b1 = -1e9;
+      for (let m = B.off[b]; m < B.off[b + 1]; m++) { const px = B.xy[m * 2], py = B.xy[m * 2 + 1]; if (px < a0) a0 = px; if (px > a1) a1 = px; if (py < b0) b0 = py; if (py > b1) b1 = py; }
+      for (let gx = Math.floor(a0 / cs); gx <= Math.floor(a1 / cs); gx++) for (let gy = Math.floor(b0 / cs); gy <= Math.floor(b1 / cs); gy++) { const k = gx * 4096 + gy; (grid.get(k) || grid.set(k, []).get(k)).push(b); }
+    }
+    c.grid = { grid, cs };
+  }
+  const list = c.grid.grid.get(Math.floor(lx / c.grid.cs) * 4096 + Math.floor(ly / c.grid.cs)); if (!list) return null;
+  for (const b of list) {
+    let ins = false; const o = B.off[b], k = B.off[b + 1] - o;
+    for (let i = 0, j = k - 1; i < k; j = i++) { const xi = B.xy[(o + i) * 2], yi = B.xy[(o + i) * 2 + 1], xj = B.xy[(o + j) * 2], yj = B.xy[(o + j) * 2 + 1]; if ((yi > ly) !== (yj > ly) && lx < (xj - xi) * (ly - yi) / (yj - yi) + xi) ins = !ins; }
+    if (ins) { const ex = U.uExag.value; return { c, i: b, top: Math.max(c.bc.bz[b], 0) * ex + B.h[b] }; }
+  }
+  return null;
+}
+function nearestStreet(x, y, maxD = 250) {
+  let best = null, bd = maxD;
+  for (const c of CHUNKS.values()) {
+    if (!c.ready || x < c.X0 - maxD || x > c.X1 + maxD || y < c.YS - maxD || y > c.YN + maxD) continue;
+    const R0 = c.data.roads, lx = x - c.OX, ly = y - c.OY;
+    for (let r = 0; r < R0.cnt; r++) {
+      const nm = R0.nm[r]; if (!nm) continue;
+      for (let m = R0.off[r] + 1; m < R0.off[r + 1]; m++) {
+        const ax = R0.xy[m * 2 - 2], ay = R0.xy[m * 2 - 1], bx = R0.xy[m * 2], by = R0.xy[m * 2 + 1];
+        const vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy || 1, t = clamp(((lx - ax) * vx + (ly - ay) * vy) / l2, 0, 1);
+        const d = Math.hypot(ax + vx * t - lx, ay + vy * t - ly); if (d < bd) { bd = d; best = { name: c.data.str[nm], d }; }
+      }
+    }
+  }
+  return best;
+}
+function infoBuilding(hit) {
+  const { c, i } = hit, B = c.data.b, o = B.off[i], k = B.off[i + 1] - o, ts = trueScale(c.bc.cy[i] + c.OY);
+  let per = 0; for (let m = 0; m < k; m++) { const n2 = o + (m + 1) % k; per += Math.hypot(B.xy[n2 * 2] - B.xy[(o + m) * 2], B.xy[n2 * 2 + 1] - B.xy[(o + m) * 2 + 1]); }
+  const x = c.bc.cx[i] + c.OX, y = c.bc.cy[i] + c.OY, [lon, lat] = unproj(x, y), area = c.bc.ar[i] * ts * ts, h = B.h[i], est = B.f[i] & 1;
+  const name = B.nm[i] ? c.data.str[B.nm[i]] : '', st = nearestStreet(x, y), lv = Math.max(1, Math.round(h / 3.2));
+  U.uSel.value.set(c.id, i);
+  const t = BT_NAMES[B.t[i]] || 'Bangunan';
+  setHudMode('TARGET', 'BLD-' + pad(i % 100000, 5));
+  const html = `<div class="big"><div><b>${fmt(h, 1)} m</b><small>tinggi${est ? ' (perkiraan)' : ' (OSM)'}</small></div><div><b>${fmtArea(area)}</b><small>luas tapak</small></div><div><b>${lv}</b><small>± lantai</small></div></div>
+    <h3>Identitas</h3>${kv([['Fungsi', t], ['Nama', name || '— (tanpa nama di OSM)'], ['Jalan terdekat', st ? st.name + ' (' + fmt(st.d) + ' m)' : '—'], ['Wilayah', locLine(x, y) || '—']])}
+    <h3>Geometri</h3>${kv([['Keliling', fmt(per * ts, 1) + ' m'], ['Titik sudut', k], ['Elevasi dasar', fmt(c.bc.bz[i]) + ' m dpl'], ['Luas lantai ±', fmtArea(area * lv)]])}
+    <h3>Koordinat</h3>${kv([['Lintang / bujur', lat.toFixed(6) + ', ' + lon.toFixed(6)], ['DMS', dms(lat, 'LU', 'LS') + ' ' + dms(lon, 'BT', 'BB')], ['UTM', toUTM(lat, lon)]])}
+    <p class="note">${est ? 'Tinggi tidak ditandai di OSM, jadi diperkirakan dari fungsi & luas tapak. ' : ''}Bantu lengkapi data di <a href="https://www.openstreetmap.org/#map=19/${lat.toFixed(6)}/${lon.toFixed(6)}" target="_blank" rel="noopener">openstreetmap.org</a>.</p>`;
+  openPanel('TARGET · BANGUNAN', name || t, locLine(x, y), html);
+  rx('Target terkunci: ' + (name || t) + ', ' + fmt(h, 1) + ' m.');
+  EXTRA.length = 0; EXTRA.push({ name: name || t.toUpperCase(), sub: fmt(h, 1) + ' M · ' + fmtArea(area).toUpperCase(), x, y, e: c.bc.bz[i], h, pri: -10, cls: 'tag', lead: true, force: true });
+  labelsDirty = true;
+}
+function infoPoint(x, y) {
+  const [lon, lat] = unproj(x, y), e = elevAt(x, y), w = whereIs(x, y), p = nearestPlace(x, y, 6, 80000);
+  U.uSel.value.set(-1, -1);
+  const pl = p ? `${p.name} (${fmtDist(sceneDist(x, y, p.x, p.y)).toLowerCase()} ke ${dirName(bearing(x, y, p.x, p.y))})` : '—';
+  setHudMode('AREA', 'LOC-' + pad(Math.abs(lat * 100), 4));
+  let html = `<div class="big"><div><b>${fmt(Math.round(e))} m</b><small>${e < 0 ? 'kedalaman laut' : 'elevasi dpl'}</small></div></div>
+    <h3>Koordinat</h3>${kv([['Lintang / bujur', lat.toFixed(6) + ', ' + lon.toFixed(6)], ['DMS', dms(lat, 'LU', 'LS') + ' ' + dms(lon, 'BT', 'BB')], ['UTM', toUTM(lat, lon)]])}
+    <h3>Wilayah</h3>${kv([['Provinsi', w.prov ? w.prov.n : '—'], ['Kabupaten / kota', w.reg ? w.reg.n : '—'], ['Tempat terdekat', pl]])}`;
+  if (w.reg) html += regionBlock(w.reg, w.prov);
+  html += `<div class="rowbtn"><button class="chip" id="bScanHere">Pindai di sini</button><button class="chip" id="bRouteFrom">Rute dari sini</button></div>`;
+  openPanel('TITIK', w.reg ? w.reg.n : 'Lokasi', w.prov ? w.prov.n : '', html);
+  $('bScanHere').onclick = () => { setTool('scan'); doScan(x, y); };
+  $('bRouteFrom').onclick = () => { setTool('route'); route.pts = [[x, y]]; $('tip').textContent = 'RUTE · KLIK TITIK TUJUAN'; drawRouteMarks(); };
+  EXTRA.length = 0; EXTRA.push({ name: lat.toFixed(4) + ', ' + lon.toFixed(4), sub: fmt(Math.round(e)) + ' M', x, y, e, pri: -10, cls: 'tag', lead: true, force: true });
+  labelsDirty = true;
+}
+/* blok profil wilayah: radar + matriks fasilitas (mirip "taste vector" & "spice matrix" di video) */
+function regionBlock(reg, prov) {
+  const counts = regionCounts(reg);
+  const groups = [['Kesehatan', [1, 2, 3]], ['Pendidikan', [4, 5]], ['Ibadah', [6, 7, 8]], ['Ekonomi', [12, 13, 14, 15, 16, 17]], ['Transportasi', [20, 21, 22]], ['Pemerintahan', [9, 10, 23]]];
+  const vals = groups.map(g => g[1].reduce((s, c) => s + (counts[c] || 0), 0));
+  const mx = Math.max(1, ...vals);
+  const W = 260, H = 210, cx = 130, cy = 108, rr = 78;
+  let pts = '', axes = '', labs = '';
+  groups.forEach((g, i) => {
+    const a = -Math.PI / 2 + i * Math.PI * 2 / groups.length, v = Math.sqrt(vals[i] / mx);
+    pts += (cx + Math.cos(a) * rr * v).toFixed(1) + ',' + (cy + Math.sin(a) * rr * v).toFixed(1) + ' ';
+    axes += `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(a) * rr).toFixed(1)}" y2="${(cy + Math.sin(a) * rr).toFixed(1)}" stroke="var(--line)"/>`;
+    const lx = cx + Math.cos(a) * (rr + 14), ly = cy + Math.sin(a) * (rr + 12);
+    labs += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" fill="var(--dim)" font-size="10" text-anchor="${Math.abs(Math.cos(a)) < 0.2 ? 'middle' : Math.cos(a) > 0 ? 'start' : 'end'}" dominant-baseline="middle">${esc(g[0].toUpperCase())}</text>`;
+  });
+  const rings = [0.33, 0.66, 1].map(f => `<circle cx="${cx}" cy="${cy}" r="${rr * f}" fill="none" stroke="var(--line)"/>`).join('');
+  const svg = `<svg class="radar" viewBox="0 0 ${W} ${H}" role="img" aria-label="Profil fasilitas wilayah">${rings}${axes}<polygon points="${pts}" fill="rgba(255,90,36,.18)" stroke="var(--acc)" stroke-width="1.5"/>${labs}</svg>`;
+  const popTag = +reg.popTag || 0;
+  let h = `<h3>Profil wilayah · ${esc(reg.n)}</h3>${svg}`;
+  h += kv([['Luas daratan', '± ' + fmt(reg.km2) + ' km²'], ['Populasi (tag OSM)', popTag ? fmt(popTag) : '—'], ['Populasi (model Kontur)', '± ' + fmt(reg.popK)]]);
+  if (popTag && reg.popK && Math.abs(reg.popK / popTag - 1) > 0.25) h += `<p class="note">Dua sumber populasi berbeda cukup jauh: tag OSM biasanya dari BPS, sedangkan Kontur adalah model berbasis citra.</p>`;
+  h += '<h3>Matriks fasilitas (OSM)</h3>' + bars(groups.map((g, i) => [g[0], vals[i]]), { top: true });
+  return h;
+}
+let poiReg = null, poiProv = null;
+function regionCounts(reg) {
+  if (!poiReg) { poiReg = new Int16Array(BASE.pois.length).fill(-1); poiProv = new Int16Array(BASE.pois.length).fill(-1); BASE.pois.forEach((p, i) => { const w = whereIs(p[2] * QB, p[3] * QB); if (w.reg) poiReg[i] = BASE.regs.indexOf(w.reg); if (w.prov) poiProv[i] = BASE.provs.indexOf(w.prov); }); }
+  const ri = BASE.regs.indexOf(reg), cnt = {};
+  BASE.pois.forEach((p, i) => { if (poiReg[i] === ri) cnt[p[0]] = (cnt[p[0]] || 0) + 1; });
+  return cnt;
+}
+function infoLabel(o) {
+  if (o.k === 'pv') {
+    const p = o.ref, html = `<div class="big"><div><b>${fmt(p.km2)}</b><small>km² daratan</small></div><div><b>${p.popTag ? fmt(+p.popTag) : '—'}</b><small>populasi (tag OSM)</small></div></div>` +
+      kv([['Negara', p.c === 'ID' ? 'Indonesia' : 'Papua Nugini'], ['Kode ISO', p.iso], ['Populasi (model Kontur)', '± ' + fmt(p.popK)]]) +
+      '<h3>Kabupaten / distrik terpadat (model Kontur)</h3>' + bars(BASE.regs.filter(r => r.p === p.iso).sort((a, b) => b.popK - a.popK).slice(0, 10).map(r => [r.n.replace('Kabupaten ', 'Kab. '), r.popK, '± ' + fmt(r.popK)]), { top: true });
+    openPanel('PROVINSI', p.n, p.c === 'ID' ? 'Indonesia' : 'Papua Nugini', html); setHudMode('AREA', p.iso);
+    flyTo(o.x, o.y, Math.max(cam.d, 6e5)); return;
+  }
+  if (o.k === 'rg') { const w = whereIs(o.x, o.y); openPanel('KABUPATEN / KOTA', o.ref.n, w.prov ? w.prov.n : '', regionBlock(o.ref, w.prov)); flyTo(o.x, o.y, clamp(cam.d, 6e4, 2.5e5)); return; }
+  if (o.k === 'ap') { const a = o.raw; openPanel('BANDARA', STR[a[0]], locLine(o.x, o.y), kv([['IATA', a[3] || '—'], ['ICAO', a[4] || '—'], ['Elevasi', a[5] ? a[5] + ' m' : fmt(Math.round(o.e)) + ' m (DEM)'], ['Koordinat', unproj(o.x, o.y).reverse().map(v => v.toFixed(5)).join(', ')]])); flyTo(o.x, o.y, Math.min(cam.d, 9000), { t: 0.9 }); return; }
+  if (o.k === 'pk') { openPanel('PUNCAK', o.name, locLine(o.x, o.y), kv([['Elevasi (OSM)', o.ele ? fmt(o.ele) + ' m' : '—'], ['Elevasi (DEM)', fmt(Math.round(o.e)) + ' m'], ['Koordinat', unproj(o.x, o.y).reverse().map(v => v.toFixed(5)).join(', ')]]) + '<p class="note">DEM 30–600 m menghaluskan puncak, jadi angkanya bisa lebih rendah dari elevasi resmi.</p>'); flyTo(o.x, o.y, Math.min(Math.max(cam.d, 15000), 60000), { t: 1.05 }); return; }
+  if (o.k === 'p' || o.k === 'b') { infoPoi(o); return; }
+  if (o.k === 'pl') {
+    const w = whereIs(o.x, o.y), kinds = ['Kota','Kota kecil','Bagian kota','Kampung','Dusun','Lingkungan','Lokalitas','Pulau'];
+    let html = kv([['Jenis (OSM)', kinds[o.kind] || 'Tempat'], ['Populasi (tag OSM)', o.pop ? fmt(o.pop) : '—'], ['Elevasi', fmt(Math.round(o.e)) + ' m'], ['Kabupaten', w.reg ? w.reg.n : '—'], ['Provinsi', w.prov ? w.prov.n : '—']]);
+    if (w.reg) html += regionBlock(w.reg, w.prov);
+    openPanel('TEMPAT', o.name, w.prov ? w.prov.n : '', html);
+    flyTo(o.x, o.y, o.kind <= 1 ? Math.min(cam.d, 14000) : Math.min(cam.d, 5000), { t: Math.max(cam.t, 0.85) });
+    return;
+  }
+}
+function infoPoi(o) {
+  const cat = o.cat != null ? BASE.cats[o.cat] : o.k === 'b' ? 'Gedung bernama' : 'Fasilitas';
+  const [lon, lat] = unproj(o.x, o.y), st = nearestStreet(o.x, o.y);
+  openPanel('FASILITAS', o.name, cat, kv([['Kategori', cat || '—'], ['Jalan terdekat', st ? st.name + ' (' + fmt(st.d) + ' m)' : '—'], ['Wilayah', locLine(o.x, o.y)], ['Koordinat', lat.toFixed(6) + ', ' + lon.toFixed(6)], ['UTM', toUTM(lat, lon)]]) +
+    `<p class="note">Sumber: OpenStreetMap. <a href="https://www.openstreetmap.org/#map=19/${lat.toFixed(6)}/${lon.toFixed(6)}" target="_blank" rel="noopener">Buka di OSM</a></p>`);
+  EXTRA.length = 0; EXTRA.push({ name: o.name, sub: (cat || '').toUpperCase(), x: o.x, y: o.y, e: o.e, pri: -10, cls: 'tag', lead: true, force: true }); labelsDirty = true;
+}
+function onClick(sx, sy) {
+  if (tool === 'info') {
+    const lb = labelHit(sx, sy); if (lb && lb.k && lb.k !== 's') { infoLabel(lb); return; }
+    const hit = pick(sx, sy); if (!hit) return;
+    if (hit.b) { infoBuilding(hit.b); return; }
+    const pk = poiNear(sx, sy); if (pk) { infoPoi(pk); return; }
+    infoPoint(hit.x, hit.y); return;
+  }
+  const hit = pick(sx, sy, false); if (!hit) return;
+  if (tool === 'scan') doScan(hit.x, hit.y);
+  else if (tool === 'route') routeClick(hit.x, hit.y);
+  else if (tool === 'meas') { meas.pts.push([hit.x, hit.y]); drawMeas(); openMeas(); }
+  else if (tool === 'prof') profClick(hit.x, hit.y);
+}
+function poiNear(sx, sy) {
+  if (cam.d > 6000 || !LAYERS.poi) return null;
+  let best = null, bd = 14;
+  for (const c of CHUNKS.values()) if (c.ready && c.shown) for (const p of c.data.pois) {
+    const x = p.x + c.OX, y = p.y + c.OY, s = scr(x, y, Math.max(chunkElev(c, x, y), 0) * U.uExag.value); if (!s) continue;
+    const d = Math.hypot(s[0] - sx, s[1] - sy); if (d < bd) { bd = d; best = { k: 'p', name: p.name || BASE.cats[p.cat], cat: p.cat, x, y, e: chunkElev(c, x, y) }; }
+  }
+  return best;
+}
+function hoverAt(sx, sy) { /* kursor: ubah bentuk saat di atas label */ canvas.style.cursor = tool !== 'info' ? 'crosshair' : (labelHit(sx, sy) ? 'pointer' : 'default'); }
+
+/* ---------- PINDAI (detektor radius) ---------- */
+let scanAnim = null;
+function clearScan() { U.uScan.value.w = 0; scanBeams(null); if (tool !== 'scan') setStat(null); U.uSel.value.set(-1, -1); EXTRA.length = 0; labelsDirty = true; dirty = 2; }
+function radiusChips() {
+  return `<div class="rowbtn">${[250, 500, 1000, 2000, 5000, 10000].map(r => `<button class="chip" data-r="${r}" aria-pressed="${r === CFG.scanR}">${r < 1000 ? r + ' m' : r / 1000 + ' km'}</button>`).join('')}</div>`;
+}
+function bindRadius(x, y) { $('pBody').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { CFG.scanR = +b.dataset.r; store('scanR', CFG.scanR); if (x != null) doScan(x, y); else openPanel('DETEKTOR · PINDAI', 'Pilih titik', 'Klik peta untuk memindai', radiusChips()), bindRadius(); }); }
+async function doScan(x, y) {
+  const r = CFG.scanR; scanBeams(null);
+  U.uScan.value.set(x, y, r, 1); scanAnim = { t0: performance.now() };
+  setHudMode('SCAN', 'SCN-' + pad(r / 10, 3));
+  openPanel('DETEKTOR · PINDAI', 'Memindai…', 'Radius ' + fmtDist(r).toLowerCase(), radiusChips() + '<p class="note">Memuat data bangunan & jalan di area ini…</p>'); bindRadius(x, y);
+  rx('Pindai radius ' + fmtDist(r).toLowerCase() + '. Mengunci area…');
+  if (cam.d > r * 6 || Math.hypot(cam.x - x, cam.y - y) > cam.d) flyTo(x, y, clamp(r * 3.2, 900, 60000), { t: Math.max(cam.t, 0.75) });
+  const cs = await ensureArea(x, y, r + 200);
+  const res = scanCompute(x, y, r, cs);
+  releaseForced();
+  showScan(x, y, r, res);
+}
+function scanCompute(x, y, r, cs) {
+  const R2 = r * r, ts = trueScale(y), res = { nb: 0, area: 0, floor: 0, types: new Array(17).fill(0), tall: null, roads: new Array(12).fill(0), streets: new Map(), pois: {}, poiList: [], pop: 0, emin: 1e9, emax: -1e9, esum: 0, en: 0 };
+  for (const c of cs) {
+    const B = c.data.b;
+    if (c.bc) for (let b = 0; b < B.nb; b++) {
+      const dx = c.bc.cx[b] + c.OX - x, dy = c.bc.cy[b] + c.OY - y; if (dx * dx + dy * dy > R2) continue;
+      res.nb++; const a = c.bc.ar[b] * ts * ts; res.area += a; res.floor += a * Math.max(1, Math.round(B.h[b] / 3.2)); res.types[B.t[b]]++;
+      if (!res.tall || B.h[b] > res.tall.h) res.tall = { h: B.h[b], name: B.nm[b] ? c.data.str[B.nm[b]] : '', t: B.t[b], est: B.f[b] & 1 };
+    }
+    const R0 = c.data.roads;
+    for (let k = 0; k < R0.cnt; k++) for (let m = R0.off[k] + 1; m < R0.off[k + 1]; m++) {
+      const ax = R0.xy[m * 2 - 2] + c.OX, ay = R0.xy[m * 2 - 1] + c.OY, bx = R0.xy[m * 2] + c.OX, by = R0.xy[m * 2 + 1] + c.OY;
+      const mx = (ax + bx) / 2 - x, my = (ay + by) / 2 - y; if (mx * mx + my * my > R2) continue;
+      const len = Math.hypot(bx - ax, by - ay) * ts; res.roads[R0.a[k]] += len;
+      const nm = R0.nm[k] ? c.data.str[R0.nm[k]] : ''; if (nm) res.streets.set(nm, (res.streets.get(nm) || 0) + len);
+    }
+    for (const p of c.data.pop) { const d = Math.hypot(p.x + c.OX - x, p.y + c.OY - y); res.pop += p.v * circOverlap(d, 484, r); }
+  }
+  if (!cs.length) { for (let i = 0; i < BASE.pop6v.length; i++) { /* fallback kasar */ } }
+  BASE.pois.forEach(p => { const px = p[2] * QB, py = p[3] * QB, d = Math.hypot(px - x, py - y); if (d <= r) { res.pois[p[0]] = (res.pois[p[0]] || 0) + 1; res.poiList.push({ cat: p[0], name: p[1] >= 0 ? STR[p[1]] : '', x: px, y: py, d: d * ts }); } });
+  for (let i = -7; i <= 7; i++) for (let j = -7; j <= 7; j++) { if (i * i + j * j > 49) continue; const e = elevAt(x + i / 7 * r, y + j / 7 * r); res.emin = Math.min(res.emin, e); res.emax = Math.max(res.emax, e); res.esum += e; res.en++; }
+  // fasilitas penting terdekat (se-pulau)
+  res.near = [[1, 'Rumah sakit'], [2, 'Klinik / puskesmas'], [10, 'Polisi'], [4, 'Sekolah'], [12, 'Pasar'], [17, 'SPBU'], [20, 'Bandara / lapangan terbang'], [21, 'Pelabuhan']].map(([cat, lab]) => {
+    let best = null, bd = 1e18; for (const p of BASE.pois) { if (p[0] !== cat) continue; const d = Math.hypot(p[2] * QB - x, p[3] * QB - y); if (d < bd) { bd = d; best = p; } }
+    return best ? { lab, name: best[1] >= 0 ? STR[best[1]] : '', d: sceneDist(x, y, best[2] * QB, best[3] * QB), dir: dirName(bearing(x, y, best[2] * QB, best[3] * QB)) } : null;
+  }).filter(Boolean);
+  return res;
+}
+function circOverlap(d, r1, r2) { // fraksi luas lingkaran r1 yang berada di dalam lingkaran r2
+  if (d >= r1 + r2) return 0; if (d + r1 <= r2) return 1; if (d + r2 <= r1) return (r2 * r2) / (r1 * r1);
+  const a = r1 * r1 * Math.acos((d * d + r1 * r1 - r2 * r2) / (2 * d * r1)) + r2 * r2 * Math.acos((d * d + r2 * r2 - r1 * r1) / (2 * d * r2)) - 0.5 * Math.sqrt((-d + r1 + r2) * (d + r1 - r2) * (d - r1 + r2) * (d + r1 + r2));
+  return a / (Math.PI * r1 * r1);
+}
+function showScan(x, y, r, s) {
+  const [lon, lat] = unproj(x, y), loc = locLine(x, y), rl = s.roads.reduce((a, b) => a + b, 0);
+  const types = s.types.map((v, i) => [BT_NAMES[i], v]).filter(t => t[1]).sort((a, b) => b[1] - a[1]);
+  const roads = s.roads.map((v, i) => [RC_NAMES[i], v, fmtDist(v).toLowerCase()]).filter(t => t[1] > 0).sort((a, b) => b[1] - a[1]);
+  const pcs = Object.entries(s.pois).map(([c, v]) => [BASE.cats[c], v]).sort((a, b) => b[1] - a[1]);
+  const streets = [...s.streets.entries()].sort((a, b) => b[1] - a[1]);
+  const totP = Object.values(s.pois).reduce((a, b) => a + b, 0);
+  let h = radiusChips() + `<div class="big"><div><b class="acc">${fmt(s.nb)}</b><small>bangunan</small></div><div><b>${fmtDist(rl)}</b><small>panjang jalan</small></div><div><b>${fmt(totP)}</b><small>fasilitas</small></div><div><b>± ${fmt(Math.round(s.pop / 10) * 10)}</b><small>populasi (Kontur)</small></div></div>`;
+  h += '<h3>Struktur</h3>' + kv([['Total luas tapak', fmtArea(s.area)], ['Luas lantai (perkiraan)', fmtArea(s.floor)], ['Kepadatan', fmt(s.nb / (Math.PI * (r / 1000) ** 2), 0) + ' bangunan/km²'], ['Tertinggi', s.tall ? fmt(s.tall.h, 1) + ' m' + (s.tall.est ? ' (perkiraan)' : '') + (s.tall.name ? ' · ' + s.tall.name : '') : '—']]);
+  if (types.length) h += '<h3>Fungsi bangunan</h3>' + bars(types.slice(0, 9), { top: true });
+  if (roads.length) h += '<h3>Jalan per kelas</h3>' + bars(roads, { top: true });
+  if (streets.length) h += `<h3>Nama jalan terdeteksi · ${streets.length}</h3><ul class="list">${streets.slice(0, 40).map(([n, l]) => `<li><span>${esc(n)}</span><em>${fmtDist(l).toLowerCase()}</em></li>`).join('')}</ul>`;
+  if (pcs.length) h += '<h3>Fasilitas (OSM)</h3>' + bars(pcs.slice(0, 12), { top: true });
+  const seenP = []; const named = s.poiList.filter(p => p.name).sort((a, b) => a.d - b.d).filter(p => { if (seenP.some(q => q.name === p.name && Math.abs(q.d - p.d) < 80)) return false; seenP.push(p); return true; });
+  if (named.length) h += `<h3>Fasilitas bernama terdekat</h3><ul class="list">${named.slice(0, 25).map(p => `<li><span>${esc(p.name)}</span><em>${esc(BASE.cats[p.cat])} · ${fmt(p.d)} m</em></li>`).join('')}</ul>`;
+  h += '<h3>Fasilitas penting terdekat</h3><ul class="list">' + s.near.map(n => `<li><span>${esc(n.lab)}${n.name ? ' · ' + esc(n.name) : ''}</span><em>${fmtDist(n.d).toLowerCase()} ${n.dir}</em></li>`).join('') + '</ul>';
+  h += '<h3>Elevasi & lokasi</h3>' + kv([['Pusat', fmt(Math.round(elevAt(x, y))) + ' m'], ['Min / maks', fmt(Math.round(s.emin)) + ' / ' + fmt(Math.round(s.emax)) + ' m'], ['Rata-rata', fmt(Math.round(s.esum / s.en)) + ' m'], ['Koordinat', lat.toFixed(5) + ', ' + lon.toFixed(5)], ['UTM', toUTM(lat, lon)]]);
+  h += '<p class="note">Sumber: OSM (bangunan, jalan, fasilitas), Kontur 2026 (populasi, model), DEM Mapzen. Bangunan dihitung dari titik tengahnya; tinggi tanpa tag OSM adalah perkiraan.</p>';
+  const rows = [['Bangunan', s.nb], ['Panjang jalan (m)', Math.round(rl)], ['Fasilitas', totP], ['Populasi Kontur', Math.round(s.pop)], ...types.map(t => ['Bangunan · ' + t[0], t[1]]), ...pcs.map(p => ['Fasilitas · ' + p[0], p[1]]), ...streets.map(st => ['Jalan · ' + st[0], Math.round(st[1])])].map(r => ({ Item: r[0], Nilai: String(r[1]) }));
+  openPanel('DETEKTOR · PINDAI', loc || 'Area terpindai', 'Radius ' + fmtDist(r).toLowerCase() + ' · ' + lat.toFixed(4) + ', ' + lon.toFixed(4), h, rows); bindRadius(x, y);
+  setStat([['PINDAI R ' + fmtDist(r), 'a'], ['BLDG ' + fmt(s.nb), ''], ['JALAN ' + fmtDist(rl), ''], ['POI ' + fmt(totP), ''], ['POP ~' + fmt(Math.round(s.pop)), 'a']]);
+  rx(`Pindai selesai: ${fmt(s.nb)} bangunan, ${streets.length} nama jalan, ${fmt(totP)} fasilitas.`);
+  scanBeams(s.poiList);
+  EXTRA.length = 0;
+  EXTRA.push({ name: 'ZONA PINDAI', sub: fmt(s.nb) + ' BLDG · R ' + fmtDist(r), x, y, e: elevAt(x, y), pri: -10, cls: 'tag', lead: true, force: true });
+  labelsDirty = true;
+}
+let beamObj = null;
+function scanBeams(list, o = {}) {
+  if (beamObj) { G.fx.remove(beamObj); beamObj.geometry.dispose(); beamObj.material.dispose(); beamObj = null; }
+  if (!list || !list.length) return;
+  const n = list.length, pos = new Float32Array(n * 6), el = new Float32Array(n * 2), av = new Float32Array(n * 2), tp = new Float32Array(n * 2);
+  list.forEach((p, i) => { pos.set([p.x, p.y, 0, p.x, p.y, 0], i * 6); el[2 * i] = el[2 * i + 1] = elevAt(p.x, p.y); av[2 * i] = av[2 * i + 1] = p.v ?? 0.5; tp[2 * i + 1] = 1; });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aElev', new THREE.BufferAttribute(el, 1)); g.setAttribute('aV', new THREE.BufferAttribute(av, 1)); g.setAttribute('aTop', new THREE.BufferAttribute(tp, 1));
+  beamObj = new THREE.LineSegments(g, pillarMat(U.c_beam, { h: U.uBeamH, dot: 0, alpha: o.alpha ?? 0.9, hot: o.hot ?? 0.98 })); beamObj.frustumCulled = false; beamObj.renderOrder = 11; G.fx.add(beamObj);
+}
+
+/* ---------- SAPU (sweep kategori se-pulau) ---------- */
+let sweepCat = null;
+function openSweep() {
+  const cnt = {}; for (const p of BASE.pois) cnt[p[0]] = (cnt[p[0]] || 0) + 1;
+  const cats = BASE.cats.map((n, i) => [i, n, cnt[i] || 0]).filter(c => c[1] && c[2] > 0).sort((a, b) => b[2] - a[2]);
+  openPanel('DETEKTOR · SAPU', 'Pilih kategori', 'Semua titik OSM di Pulau Papua', `<div id="swOut"><p class="note">Sapu menyorot setiap lokasi satu kategori dengan pilar cahaya; makin tinggi pilar, makin padat kategori itu di sekitarnya.</p></div><h3>Kategori</h3><div class="rowbtn">${cats.map(c => `<button class="chip" data-c="${c[0]}" aria-pressed="${c[0] === sweepCat}">${esc(c[1])} · ${fmt(c[2])}</button>`).join('')}</div>`);
+  $('pBody').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { $('pBody').querySelectorAll('[data-c]').forEach(z => z.setAttribute('aria-pressed', String(z === b))); doSweep(+b.dataset.c); });
+}
+function doSweep(cat) {
+  sweepCat = cat;
+  const list = BASE.pois.filter(p => p[0] === cat).map(p => ({ x: p[2] * QB, y: p[3] * QB, name: p[1] >= 0 ? STR[p[1]] : '' }));
+  // kepadatan sekitar (grid 4 km)
+  const gk = (x, y) => Math.floor(x / 4000) * 1e6 + Math.floor(y / 4000), grid = new Map();
+  for (const p of list) grid.set(gk(p.x, p.y), (grid.get(gk(p.x, p.y)) || 0) + 1);
+  let mx = 1; for (const p of list) { let s = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) s += grid.get(gk(p.x + i * 4000, p.y + j * 4000)) || 0; p.v = s; mx = Math.max(mx, s); }
+  for (const p of list) p.v = Math.sqrt(p.v / mx);
+  scanBeams(list, { hot: 0.97, alpha: 0.5 });
+  regionCounts(BASE.regs[0]);
+  const byReg = new Map(); BASE.pois.forEach((p, i) => { if (p[0] !== cat || poiReg[i] < 0) return; byReg.set(poiReg[i], (byReg.get(poiReg[i]) || 0) + 1); });
+  const regRows = [...byReg.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([ri, v]) => [BASE.regs[ri].n.replace('Kabupaten ', 'Kab. ').replace(' District', ''), v]);
+  const byProv = new Map(); BASE.pois.forEach((p, i) => { if (p[0] !== cat || poiProv[i] < 0) return; byProv.set(poiProv[i], (byProv.get(poiProv[i]) || 0) + 1); });
+  const provRows = [...byProv.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([pi, v]) => [BASE.provs[pi].n, v]);
+  const top = list.reduce((a, b) => (b.v > a.v ? b : a), list[0]);
+  let h = `<div class="big"><div><b class="acc">${fmt(list.length)}</b><small>${esc(BASE.cats[cat])} · Pulau Papua / OSM</small></div></div>`;
+  if (U.uScan.value.w > 0) { const sc = U.uScan.value; const inR = list.filter(p => Math.hypot(p.x - sc.x, p.y - sc.y) <= sc.z).length; h += kv([['Dalam radius pindai (' + fmtDist(sc.z).toLowerCase() + ')', fmt(inR)]]); }
+  h += '<h3>Kabupaten / kota teratas</h3>' + bars(regRows, { top: true }) + '<h3>Per provinsi</h3>' + bars(provRows, { top: true });
+  h += `<p class="note">Hitungan mengikuti data OSM yang sudah dipetakan relawan; daerah yang belum banyak dipetakan akan tampak lebih sedikit.</p>`;
+  $('swOut').innerHTML = h; $('pTitle').textContent = BASE.cats[cat]; $('pBody').scrollTop = 0;
+  panelRows = regRows.map(r => ({ Kabupaten: r[0], Jumlah: String(r[1]) }));
+  setHudMode('SWEEP', 'SWP-' + pad(cat, 3));
+  setStat([[BASE.cats[cat].toUpperCase() + ' ' + fmt(list.length), 'a'], ['PULAU PAPUA / OSM', ''], ['MAKS ' + (regRows[0] ? regRows[0][0].toUpperCase() + ' ' + regRows[0][1] : '-'), 'a']]);
+  rx(`Sapu ${BASE.cats[cat].toLowerCase()}: ${fmt(list.length)} titik. Terbanyak di ${regRows[0] ? regRows[0][0] : '-'}.`);
+  EXTRA.length = 0;
+  if (top) { const np = nearestPlace(top.x, top.y, 3, 50000); EXTRA.push({ name: 'KLASTER TERPADAT' + (np ? ' · ' + np.name : ''), sub: BASE.cats[cat].toUpperCase(), x: top.x, y: top.y, e: elevAt(top.x, top.y), pri: -10, cls: 'tag', lead: true, force: true }); }
+  labelsDirty = true;
+  if (!tourOn) flyTo(0, -150000, 2.4e6, { t: 0.62, h: 0 });
+}
+
+/* ---------- RUTE ---------- */
+const RG = { nodes: null, adj: null };
+const route = { pts: [], obj: [], res: null, mode: 'kaki' };
+function buildBaseGraph() {
+  if (RG.adj) return;
+  const E = BASE.redges, n = RG.nodes.length / 2, adj = Array.from({ length: n }, () => []);
+  E.forEach((e, i) => { adj[e[0]].push([e[1], e[2], i, 1]); if (!e[5]) adj[e[1]].push([e[0], e[2], i, -1]); else adj[e[1]].push([e[0], e[2] * 50, i, -1]); });
+  RG.adj = adj;
+  const grid = new Map(); for (let i = 0; i < n; i++) { const k = Math.floor(RG.nodes[2 * i] / 5000) * 1e6 + Math.floor(RG.nodes[2 * i + 1] / 5000); (grid.get(k) || grid.set(k, []).get(k)).push(i); }
+  RG.grid = grid;
+}
+function nearestNode(x, y) {
+  let best = -1, bd = 1e18;
+  for (let r = 0; r < 40 && best < 0; r++) {
+    const gx = Math.floor(x / 5000), gy = Math.floor(y / 5000);
+    for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const a = RG.grid.get((gx + i) * 1e6 + gy + j); if (a) for (const k of a) { const d = Math.hypot(RG.nodes[2 * k] - x, RG.nodes[2 * k + 1] - y); if (d < bd) { bd = d; best = k; } } }
+    if (best >= 0 && r > 0) { const d2 = bd; if (d2 < (r) * 5000) break; }
+  }
+  return best;
+}
+function astar(n, adj, s, t, xy, hk = 1) {
+  const g = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), pe = new Int32Array(n).fill(-1), done = new Uint8Array(n);
+  const H = i => Math.hypot(xy[2 * i] - xy[2 * t], xy[2 * i + 1] - xy[2 * t + 1]) * hk;
+  const heap = [[H(s), s]]; g[s] = 0;
+  const push = it => { heap.push(it); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= it[0]) break; heap[i] = heap[p]; i = p; } heap[i] = it; };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < (m === i ? last[0] : heap[m][0])) m = l; if (r < heap.length && heap[r][0] < (m === i ? last[0] : heap[m][0])) m = r; if (m === i) break; heap[i] = heap[m]; i = m; } heap[i] = last; } return top; };
+  let it = 0;
+  while (heap.length && it++ < 3e6) {
+    const [, u] = pop(); if (done[u]) continue; done[u] = 1; if (u === t) break;
+    for (const [v, w, ei] of adj[u]) { const nd = g[u] + w; if (nd < g[v]) { g[v] = nd; prev[v] = u; pe[v] = ei; push([nd + H(v), v]); } }
+  }
+  if (!isFinite(g[t])) return null;
+  const path = []; for (let v = t; v !== -1; v = prev[v]) path.push([v, pe[v]]); path.reverse();
+  return { cost: g[t], path };
+}
+function localGraph(cs, drive) {
+  const id = new Map(), xy = [], adj = [], meta = [];
+  const nid = (gx, gy) => { const k = (gx + 8388608) * 16777216 + (gy + 8388608); let v = id.get(k); if (v === undefined) { v = xy.length / 2; id.set(k, v); xy.push(gx * Q, gy * Q); adj.push([]); } return v; };
+  for (const c of cs) {
+    const R0 = c.data.roads, ox = Math.round(c.OX / Q), oy = Math.round(c.OY / Q);
+    for (let k = 0; k < R0.cnt; k++) {
+      const cls = R0.a[k], fl = R0.f[k]; if (drive && (cls === 10 || cls === 11)) continue;
+      const nm = R0.nm[k] ? c.data.str[R0.nm[k]] : (R0.rf[k] ? c.data.str[R0.rf[k]] : '');
+      const mi = meta.push({ nm, cls }) - 1;
+      let pv = nid(R0.gi[R0.off[k] * 2] + ox, R0.gi[R0.off[k] * 2 + 1] + oy);
+      for (let m = R0.off[k] + 1; m < R0.off[k + 1]; m++) {
+        const v = nid(R0.gi[m * 2] + ox, R0.gi[m * 2 + 1] + oy); if (v === pv) continue;
+        const w = Math.hypot(xy[2 * v] - xy[2 * pv], xy[2 * v + 1] - xy[2 * pv + 1]) * (drive ? [1, 1, 1, 1.05, 1.1, 1.2, 1.3, 1.4, 1.5, 1.8, 3, 3][cls] : 1);
+        adj[pv].push([v, w, mi]); if (!(drive && (fl & 4))) adj[v].push([pv, w, mi]);
+        pv = v;
+      }
+    }
+  }
+  return { id, xy: Float64Array.from(xy), adj, meta, n: xy.length / 2 };
+}
+function nearestIn(Gr, x, y) { let b = -1, bd = 1e18; for (let i = 0; i < Gr.n; i++) { const d = (Gr.xy[2 * i] - x) ** 2 + (Gr.xy[2 * i + 1] - y) ** 2; if (d < bd) { bd = d; b = i; } } return [b, Math.sqrt(bd)]; }
+function routeClick(x, y) {
+  route.pts.push([x, y]); drawRouteMarks();
+  if (route.pts.length === 1) { $('tip').textContent = 'RUTE · KLIK TITIK TUJUAN'; rx('Titik awal terkunci. Pilih tujuan.'); }
+  else { $('tip').textContent = 'RUTE · KLIK UNTUK RUTE BARU'; calcRoute(); }
+}
+function drawRouteMarks() {
+  EXTRA.length = 0;
+  route.pts.slice(0, 2).forEach((p, i) => EXTRA.push({ name: i ? 'TUJUAN' : 'AWAL', sub: locLine(p[0], p[1]).split(' · ')[0] || '', x: p[0], y: p[1], e: elevAt(p[0], p[1]), pri: -10, cls: 'tag', lead: true, force: true }));
+  if (route.pts.length > 2) { route.pts = [route.pts[2]]; clearRoute(); drawRouteMarks(); }
+  labelsDirty = true;
+}
+function clearRoute() { for (const o of route.obj) { G.fx.remove(o); o.geometry.dispose(); o.material.dispose(); } route.obj = []; route.res = null; hudCode = ''; $('wpList').innerHTML = ''; $('hWp').classList.remove('route'); }
+async function calcRoute(mode) {
+  if (mode) route.mode = mode;
+  const [[ax, ay], [bx, by]] = route.pts; clearRoute();
+  const drive = route.mode !== 'kaki', direct = sceneDist(ax, ay, bx, by);
+  openPanel('VEKTOR · RUTE', 'Menghitung…', fmtDist(direct).toLowerCase() + ' garis lurus', '<p class="note">Memuat jaringan jalan di sekitar rute…</p>');
+  setHudMode('VECTOR');
+  let pts = null, steps = [], netLen = 0, kind = '';
+  if (direct < 30000) {
+    const mx = (ax + bx) / 2, my = (ay + by) / 2, rr = Math.hypot(bx - ax, by - ay) / 2 + 1500;
+    const cs = await ensureArea(mx, my, rr);
+    if (cs.length) {
+      const Gr = localGraph(cs, drive), [s, sd] = nearestIn(Gr, ax, ay), [t, td] = nearestIn(Gr, bx, by);
+      if (s >= 0 && t >= 0 && sd < 2000 && td < 2000) {
+        const r = astar(Gr.n, Gr.adj, s, t, Gr.xy, drive ? 1 : 1);
+        if (r) {
+          pts = [[ax, ay]]; let last = null, acc = 0;
+          for (const [v, ei] of r.path) {
+            const px = Gr.xy[2 * v], py = Gr.xy[2 * v + 1];
+            if (pts.length) acc += Math.hypot(px - pts[pts.length - 1][0], py - pts[pts.length - 1][1]);
+            pts.push([px, py]);
+            if (ei >= 0) { const nm = Gr.adj && null; }
+          }
+          pts.push([bx, by]);
+          // langkah per nama jalan
+          let cur = null;
+          for (let i = 1; i < r.path.length; i++) {
+            const [v] = r.path[i], [u] = r.path[i - 1]; const e = Gr.adj[u].find(q => q[0] === v); const m = e ? Gr.meta[e[2]] : null;
+            const nm = m && m.nm ? m.nm : '(tanpa nama)'; const seg = Math.hypot(Gr.xy[2 * v] - Gr.xy[2 * u], Gr.xy[2 * v + 1] - Gr.xy[2 * u + 1]);
+            if (!cur || cur.nm !== nm) { cur = { nm, d: 0, at: netLen }; steps.push(cur); }
+            cur.d += seg; netLen += seg;
+          }
+          kind = 'jalan detail (OSM)';
+        }
+      }
+    }
+    releaseForced();
+  }
+  if (!pts) {
+    buildBaseGraph();
+    const s = nearestNode(ax, ay), t = nearestNode(bx, by);
+    if (s >= 0 && t >= 0) {
+      const r = astar(RG.nodes.length / 2, RG.adj, s, t, RG.nodes);
+      if (r) {
+        pts = [[ax, ay]]; let cur = null;
+        for (const [v, ei] of r.path) {
+          if (ei < 0) { pts.push([RG.nodes[2 * v], RG.nodes[2 * v + 1]]); continue; }
+          const e = BASE.redges[ei], g = undelta(e, 6); const fwd = e[1] === v;
+          const n = g.length / 2; const seq = []; for (let i = 0; i < n; i++) seq.push([g[2 * i], g[2 * i + 1]]); if (!fwd) seq.reverse();
+          pts.push(...seq);
+          const nm = e[4] >= 0 ? STR[e[4]] : '(jalan utama tanpa nama)';
+          if (!cur || cur.nm !== nm) { cur = { nm, d: 0, at: netLen }; steps.push(cur); }
+          cur.d += e[2]; netLen += e[2];
+        }
+        pts.push([bx, by]); kind = 'jaringan jalan utama (OSM)';
+      }
+    }
+  }
+  const ts = trueScale((ay + by) / 2);
+  if (!pts) {
+    pts = [[ax, ay], [bx, by]]; kind = 'garis lurus — tidak ada jalan tersambung di data OSM';
+  }
+  let total = 0; for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  total *= ts;
+  drawRouteRibbon(pts);
+  const brg = bearing(ax, ay, bx, by);
+  hudCode = 'RTE-' + pad(brg, 3);
+  const prof = profileAlong(pts, 200);
+  const etaK = total / 1000 / SPEED.kaki, etaM = total / 1000 / SPEED.motor, etaC = total / 1000 / SPEED.mobil;
+  let h = `<div class="rowbtn"><button class="chip" data-m="kaki" aria-pressed="${route.mode === 'kaki'}">Jalan kaki</button><button class="chip" data-m="motor" aria-pressed="${route.mode !== 'kaki'}">Kendaraan</button></div>`;
+  h += `<div class="big"><div><b class="acc">${fmtDist(total)}</b><small>panjang rute</small></div><div><b>${fmtDist(direct)}</b><small>garis lurus</small></div></div>`;
+  h += kv([['Jalan kaki (' + SPEED.kaki + ' km/j)', fmtDur(etaK)], ['Motor (' + SPEED.motor + ' km/j)', fmtDur(etaM)], ['Mobil (' + SPEED.mobil + ' km/j)', fmtDur(etaC)], ['Arah umum', 'BRG ' + pad(brg, 3) + '° · ' + dirName(brg)], ['Naik / turun', '+' + fmt(prof.up) + ' / −' + fmt(prof.down) + ' m'], ['Metode', kind]]);
+  h += '<h3>Penampang elevasi</h3>' + profileSvg(prof);
+  if (steps.length) h += `<h3>Jalan yang dilewati · ${steps.length}</h3><ul class="list">${steps.filter(s => s.d * ts > 15).slice(0, 60).map(s => `<li><span>${esc(s.nm)}</span><em>${fmtDist(s.at * ts).toLowerCase()} · ${fmtDist(s.d * ts).toLowerCase()}</em></li>`).join('')}</ul>`;
+  h += '<p class="note">Waktu tempuh hanyalah perkiraan kasar dari kecepatan rata-rata, tanpa memperhitungkan kondisi jalan, cuaca, atau keamanan.</p>';
+  openPanel('VEKTOR · RUTE', locLine(bx, by).split(' · ')[0] || 'Tujuan', 'dari ' + (locLine(ax, ay).split(' · ')[0] || 'titik awal'), h, steps.map(s => ({ Jalan: s.nm, 'Mulai (km)': (s.at * ts / 1000).toFixed(2), 'Panjang (m)': String(Math.round(s.d * ts)) })));
+  $('pBody').querySelectorAll('[data-m]').forEach(b => b.onclick = () => { route.mode = b.dataset.m; calcRoute(); });
+  // waypoints HUD
+  const wp = [['AWAL', locLine(ax, ay).split(' · ')[0] || 'titik A', 'CLEAR'], ...steps.filter(s => s.d * ts > 80).slice(0, 4).map(s => [fmtDist(s.at * ts), s.nm, 'SCAN']), ['TUJUAN', locLine(bx, by).split(' · ')[0] || 'titik B', 'LOCK']];
+  $('wpList').innerHTML = wp.map((w, i) => `<li class="${i === wp.length - 1 ? 'cur' : ''}"><em style="text-align:left">${esc(w[0])}</em><span>${esc(w[1])}</span><em>${w[2]}</em></li>`).join('');
+  $('hWp').classList.add('route');
+  setStat([['KORIDOR ' + dirName(brg), 'a'], ['BRG ' + pad(brg, 3), 'a'], ['JARAK ' + fmtDist(total), ''], ['ETA ' + (route.mode === 'kaki' ? fmtDur(etaK) : fmtDur(etaM)).toUpperCase(), '']]);
+  rx(`Rute ${fmtDist(total).toLowerCase()} — ${route.mode === 'kaki' ? 'jalan kaki ' + fmtDur(etaK) : 'motor ' + fmtDur(etaM)}.`);
+  const mx = (ax + bx) / 2, my = (ay + by) / 2, span = Math.max(Math.hypot(bx - ax, by - ay), 400);
+  flyTo(mx, my, span * 1.5, { t: 0.95, h: Math.atan2(bx - ax, by - ay) });
+}
+function drawRouteRibbon(pts) {
+  const n = pts.length; if (n < 2) return;
+  const P = [], E = [], DIR = [], SIDE = [], S = []; let acc = 0;
+  for (let i = 0; i < n - 1; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], l = Math.hypot(x1 - x0, y1 - y0); if (l < 0.01) continue;
+    const k = Math.max(1, Math.ceil(l / Math.max(40, l / 40)));
+    for (let s = 0; s < k; s++) {
+      const a = [x0 + (x1 - x0) * s / k, y0 + (y1 - y0) * s / k], b = [x0 + (x1 - x0) * (s + 1) / k, y0 + (y1 - y0) * (s + 1) / k];
+      const ea = elevAt(a[0], a[1]), eb = elevAt(b[0], b[1]), dx = (x1 - x0) / l, dy = (y1 - y0) / l, sa = acc + l * s / k, sb = acc + l * (s + 1) / k;
+      for (const [p, e, side, ss] of [[a, ea, -1, sa], [b, eb, -1, sb], [a, ea, 1, sa], [b, eb, -1, sb], [b, eb, 1, sb], [a, ea, 1, sa]]) { P.push(p[0], p[1], 0); E.push(e); DIR.push(dx, dy); SIDE.push(side); S.push(ss); }
+    }
+    acc += l;
+  }
+  const mk = (glow) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aElev', new THREE.Float32BufferAttribute(E, 1));
+    g.setAttribute('aDir', new THREE.Float32BufferAttribute(DIR, 2)); g.setAttribute('aSide', new THREE.Float32BufferAttribute(SIDE, 1)); g.setAttribute('aS', new THREE.Float32BufferAttribute(S, 1));
+    const m = new THREE.Mesh(g, ribbonMat(glow ? U.c_acc : U.c_beam, glow)); m.frustumCulled = false; m.renderOrder = glow ? 12 : 13; G.fx.add(m); route.obj.push(m);
+  };
+  mk(true); mk(false);
+  route.len = acc; route.reveal0 = performance.now(); U.uReveal.value = 0;
+}
+/* ---------- PROFIL ELEVASI ---------- */
+const prof = { pts: [], obj: null };
+function clearProf() { if (prof.obj) { G.fx.remove(prof.obj); prof.obj.geometry.dispose(); prof.obj = null; } prof.pts = []; EXTRA.length = 0; labelsDirty = true; }
+function profileAlong(pts, N) {
+  let tot = 0; const seg = []; for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(l); tot += l; }
+  const out = []; let up = 0, down = 0, prev = null, emin = 1e9, emax = -1e9;
+  for (let k = 0; k <= N; k++) {
+    let d = tot * k / N, i = 0; while (i < seg.length - 1 && d > seg[i]) { d -= seg[i]; i++; }
+    const t = seg[i] ? d / seg[i] : 0, x = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, y = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t, e = elevAt(x, y);
+    out.push([tot * k / N, e]); emin = Math.min(emin, e); emax = Math.max(emax, e);
+    if (prev != null) { if (e > prev) up += e - prev; else down += prev - e; } prev = e;
+  }
+  return { pts: out, tot: tot * trueScale(pts[0][1]), up, down, emin, emax };
+}
+function profileSvg(p) {
+  const W = 360, H = 180, l = 40, r = 8, t = 10, b = 24, span = Math.max(20, p.emax - p.emin), lo = p.emin - span * 0.08, hi = p.emax + span * 0.12, ts = p.tot / (p.pts[p.pts.length - 1][0] || 1);
+  const X = d => l + d / (p.pts[p.pts.length - 1][0] || 1) * (W - l - r), Y = e => t + (1 - (e - lo) / (hi - lo)) * (H - t - b);
+  const line = p.pts.map(q => X(q[0]).toFixed(1) + ',' + Y(q[1]).toFixed(1)).join(' ');
+  let ticks = ''; for (let k = 0; k <= 4; k++) { const e = lo + (hi - lo) * k / 4; ticks += `<line x1="${l}" x2="${W - r}" y1="${Y(e).toFixed(1)}" y2="${Y(e).toFixed(1)}" stroke="var(--line)"/><text x="${l - 5}" y="${Y(e).toFixed(1)}" fill="var(--dim)" font-size="10" text-anchor="end" dominant-baseline="middle">${fmt(Math.round(e))}</text>`; }
+  const tot = p.tot; let xt = ''; for (let k = 0; k <= 4; k++) xt += `<text x="${(l + (W - l - r) * k / 4).toFixed(1)}" y="${H - 6}" fill="var(--dim)" font-size="10" text-anchor="middle">${esc(fmtDist(tot * k / 4).toLowerCase())}</text>`;
+  const sea = lo < 0 ? `<line x1="${l}" x2="${W - r}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" stroke="var(--acc)" stroke-dasharray="3 3"/>` : '';
+  return `<svg class="prof" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Penampang elevasi">${ticks}${sea}<polygon points="${l},${H - b} ${line} ${W - r},${H - b}" fill="rgba(255,255,255,.06)"/><polyline points="${line}" fill="none" stroke="var(--ink)" stroke-width="1.6"/>${xt}</svg>` +
+    kv([['Titik terendah', fmt(Math.round(p.emin)) + ' m'], ['Titik tertinggi', fmt(Math.round(p.emax)) + ' m']]);
+}
+function profClick(x, y) {
+  prof.pts.push([x, y]); if (prof.pts.length > 2) prof.pts = [[x, y]];
+  EXTRA.length = 0; prof.pts.forEach((p, i) => EXTRA.push({ name: i ? 'B' : 'A', sub: fmt(Math.round(elevAt(p[0], p[1]))) + ' M', x: p[0], y: p[1], e: elevAt(p[0], p[1]), pri: -10, cls: 'tag', lead: true, force: true }));
+  labelsDirty = true;
+  if (prof.obj) { G.fx.remove(prof.obj); prof.obj.geometry.dispose(); prof.obj = null; }
+  if (prof.pts.length < 2) { $('tip').textContent = 'PROFIL · KLIK TITIK B'; return; }
+  $('tip').textContent = 'PROFIL · KLIK UNTUK MULAI BARU';
+  const p = profileAlong(prof.pts, 240), [[ax, ay], [bx, by]] = prof.pts, slope = Math.atan((p.emax - p.emin) / Math.max(1, p.tot)) * R2D;
+  prof.obj = buildLines([{ xy: [ax, ay, bx, by] }], { step: Math.max(30, p.tot / 200), mat: lineMat({ cA: U.c_acc, alpha: 1, lift: 3 }), order: 12 }); G.fx.add(prof.obj);
+  setHudMode('SUB-SURFACE', 'PRF-' + pad(bearing(ax, ay, bx, by), 3));
+  openPanel('PENAMPANG ELEVASI', fmtDist(p.tot), 'A → B · BRG ' + pad(bearing(ax, ay, bx, by), 3), profileSvg(p) + kv([['Elevasi A', fmt(Math.round(p.pts[0][1])) + ' m'], ['Elevasi B', fmt(Math.round(p.pts[p.pts.length - 1][1])) + ' m'], ['Total naik / turun', '+' + fmt(p.up) + ' / −' + fmt(p.down) + ' m'], ['Kemiringan rata-rata tebing', fmt(slope, 1) + '°']]) + '<p class="note">Dihitung dari DEM terbaik yang termuat (chunk kota ±76–305 m, atau DEM pulau ±1,2 km).</p>');
+  rx(`Penampang ${fmtDist(p.tot).toLowerCase()}: ${fmt(Math.round(p.emin))}–${fmt(Math.round(p.emax))} m.`);
+}
+/* ---------- UKUR ---------- */
+const meas = { pts: [], closed: false, obj: null };
+function drawMeas() {
+  if (meas.obj) { G.fx.remove(meas.obj); meas.obj.geometry.dispose(); meas.obj = null; }
+  EXTRA.length = 0;
+  const P = meas.pts.slice(); if (meas.closed && P.length > 2) P.push(P[0]);
+  if (P.length >= 2) { const xy = []; P.forEach(p => xy.push(p[0], p[1])); meas.obj = buildLines([{ xy }], { step: 60, mat: lineMat({ cA: U.c_acc, alpha: 1, lift: 3 }), order: 12 }); G.fx.add(meas.obj); }
+  let acc = 0;
+  P.forEach((p, i) => { if (i) acc += sceneDist(P[i - 1][0], P[i - 1][1], p[0], p[1]); if (i < meas.pts.length || !meas.closed) EXTRA.push({ name: i ? fmtDist(acc) : 'START', x: p[0], y: p[1], e: elevAt(p[0], p[1]), pri: -9, cls: 'meas', mk: true, force: true }); });
+  labelsDirty = true; dirty = 2;
+  return acc;
+}
+function openMeas() {
+  const tot = drawMeas(); let area = 0;
+  if (meas.pts.length > 2) { const ts = trueScale(meas.pts[0][1]); let a = 0; for (let i = 0; i < meas.pts.length; i++) { const p = meas.pts[i], q = meas.pts[(i + 1) % meas.pts.length]; a += p[0] * q[1] - q[0] * p[1]; } area = Math.abs(a) / 2 * ts * ts; }
+  openPanel('UKUR', meas.pts.length ? fmtDist(tot) : 'Klik peta', meas.pts.length + ' titik', `<div class="big"><div><b class="acc">${fmtDist(tot)}</b><small>panjang ${meas.closed ? 'keliling' : 'garis'}</small></div>${meas.pts.length > 2 ? `<div><b>${fmtArea(area)}</b><small>luas poligon</small></div>` : ''}</div>
+    <div class="rowbtn"><button class="chip" id="mUndo">Batalkan titik</button><button class="chip" id="mClose" aria-pressed="${meas.closed}">Tutup poligon</button><button class="chip" id="mClear">Hapus</button></div><p class="note">Jarak dihitung dengan rumus haversine (bola bumi), luas dikoreksi skala Mercator.</p>`);
+  $('mUndo').onclick = () => { meas.pts.pop(); openMeas(); };
+  $('mClose').onclick = () => { meas.closed = !meas.closed; openMeas(); };
+  $('mClear').onclick = () => { meas.pts = []; meas.closed = false; openMeas(); };
+}
+
+/* =====================================================================
+   14. PENCARIAN
+   ===================================================================== */
+let SIDX = null;
+function buildSearch() {
+  const out = [], add = (name, type, x, y, d, pri, extra) => { if (name) out.push({ n: norm(name), name, type, x, y, d, pri, extra }); };
+  for (const p of BASE.provs) add(p.n, 'Provinsi', p.lp[0] * QB, p.lp[1] * QB, 7e5, 0);
+  for (const r of BASE.regs) add(r.n, 'Kabupaten', r.lp[0] * QB, r.lp[1] * QB, 1.4e5, 1);
+  const kinds = ['Kota','Kota kecil','Bagian kota','Kampung','Dusun','Lingkungan','Lokalitas','Pulau'];
+  for (const o of STAT.places) add(o.name, kinds[o.kind] || 'Tempat', o.x, o.y, o.kind <= 1 ? 16000 : o.kind === 7 ? 40000 : 4500, o.kind <= 1 ? 2 : 5);
+  for (const s of BASE.streets) if (s[0] >= 0) add(STR[s[0]], 'Jalan', s[1] * QB, s[2] * QB, 2600, 3, s[3]);
+  for (const b of BASE.bnames) if (b[0] >= 0) add(STR[b[0]], 'Gedung', b[1] * QB, b[2] * QB, 1400, 4);
+  for (const p of BASE.pois) if (p[1] >= 0) add(STR[p[1]], BASE.cats[p[0]], p[2] * QB, p[3] * QB, 1600, 4);
+  for (const o of STAT.peaks) add(o.name, 'Puncak', o.x, o.y, 30000, 3);
+  for (const o of STAT.airports) add(o.name, 'Bandara', o.x, o.y, 9000, 2);
+  SIDX = out;
+}
+let sres = [], sSel = -1;
+function doSearch(q) {
+  const n = norm(q), ul = $('sres');
+  if (n.length < 2) { ul.classList.remove('on'); sres = []; return; }
+  const words = n.split(' ');
+  const scored = [];
+  for (const o of SIDX) {
+    const i = o.n.indexOf(n); let sc;
+    if (i === 0) sc = o.n.length === n.length ? 0 : 1; else if (i > 0) sc = o.n[i - 1] === ' ' ? 2 : 4; else if (words.length > 1 && words.every(w => o.n.includes(w))) sc = 5; else continue;
+    scored.push([sc * 10 + o.pri, o]);
+  }
+  scored.sort((a, b) => a[0] - b[0] || a[1].name.length - b[1].name.length);
+  const seen = new Set(); sres = [];
+  for (const [, o] of scored) { const k = o.name + '|' + o.type + '|' + Math.round(o.x / 3000) + Math.round(o.y / 3000); if (seen.has(k)) continue; seen.add(k); sres.push(o); if (sres.length >= 12) break; }
+  sSel = -1;
+  ul.innerHTML = sres.length ? sres.map((o, i) => `<li role="option" data-i="${i}"><b>${esc(o.name)}</b><small>${esc(o.type)} · ${esc(locShort(o.x, o.y))}</small></li>`).join('') : '<li><b>Tidak ditemukan</b><small>coba ejaan lain</small></li>';
+  ul.classList.add('on');
+}
+function locShort(x, y) { const w = whereIs(x, y); return w.reg ? w.reg.n.replace('Kabupaten ', 'Kab. ').replace(' District', '') : (w.prov ? w.prov.n : 'Papua'); }
+function goResult(o) {
+  $('sres').classList.remove('on'); $('q').blur();
+  flyTo(o.x, o.y, o.d, { t: o.d < 20000 ? 0.95 : 0.6 });
+  EXTRA.length = 0; EXTRA.push({ name: o.name, sub: o.type.toUpperCase() + ' · ' + locShort(o.x, o.y).toUpperCase(), x: o.x, y: o.y, e: islandElev(o.x, o.y), pri: -10, cls: 'tag', lead: true, force: true });
+  labelsDirty = true; setHudMode('TARGET'); rx('Target: ' + o.name + '.');
+}
+$('q').addEventListener('input', e => doSearch(e.target.value));
+$('q').addEventListener('keydown', e => {
+  const items = $('sres').querySelectorAll('li[data-i]');
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sSel = clamp(sSel + (e.key === 'ArrowDown' ? 1 : -1), 0, items.length - 1); items.forEach((li, i) => li.classList.toggle('on', i === sSel)); }
+  else if (e.key === 'Enter') { const o = sres[Math.max(0, sSel)]; if (o) goResult(o); }
+});
+$('sres').addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li) goResult(sres[+li.dataset.i]); });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#search')) $('sres').classList.remove('on'); });
+
+/* =====================================================================
+   15. MISI (tur briefing otomatis, gaya narasi RX seperti video)
+   ===================================================================== */
+let tourOn = false, tourTok = 0;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function stopTour() { tourOn = false; tourTok++; $('tTour').setAttribute('aria-pressed', 'false'); stopAnim(); }
+function findPlace(name) { return STAT.places.filter(o => o.name === name).sort((a, b) => a.kind - b.kind)[0]; }
+async function runTour() {   // GANTI: naskah tur — ubah teks rx(...) dan urutan lokasi di bawah
+  const tok = ++tourTok; tourOn = true; $('tTour').setAttribute('aria-pressed', 'true'); closePanel();
+  const alive = () => tourOn && tok === tourTok;
+  const S = BASE.stats;
+  const step = async (fn, wait) => { if (!alive()) throw 0; await fn(); if (!alive()) throw 0; await sleep(wait); if (!alive()) throw 0; };
+  try {
+    await step(async () => { setHudMode('AREA', 'PPA-001'); rx('Misi Anda, jika Anda menerimanya: Papua.'); await flyTo(0, -120000, 3.1e6, { t: 0.25, h: 0, dur: 2600 }); }, 1600);
+    await step(async () => { setHudMode('LAYERS'); rx('Terrain, populasi, struktur, jalan.'); Object.assign(LAYERS, { terrain: true, kontur: true, populasi: true, panas: true, bangunan: true, jalan: true }); applyLayers(); await flyTo(0, -180000, 2.2e6, { t: 0.82, h: 0.18, dur: 3000 }); }, 1500);
+    const pj = STAT.peaks.slice().sort((a, b) => b.ele - a.ele)[0];
+    if (pj) await step(async () => { setHudMode('TARGET', 'PK-' + pad(pj.ele, 4)); rx(`Titik tertinggi: ${pj.name.replace(/ [\d.]+ m$/, '')}, ${fmt(pj.ele)} m.`); EXTRA.length = 0; EXTRA.push({ name: pj.name, sub: 'PUNCAK TERTINGGI', x: pj.x, y: pj.y, e: pj.e, pri: -10, cls: 'tag', lead: true, force: true }); labelsDirty = true; await flyTo(pj.x, pj.y, 32000, { t: 1.12, h: 2.4, dur: 3800 }); }, 2200);
+    const jp = findPlace('Jayapura');
+    if (jp) await step(async () => { setHudMode('VECTOR', 'RTE-125'); rx('Panas tertinggi di utara: Jayapura, ibu kota Provinsi Papua.'); EXTRA.length = 0; EXTRA.push({ name: 'HEAT PEAK', sub: 'JAYAPURA', x: jp.x, y: jp.y, e: jp.e, pri: -10, cls: 'tag', lead: true, force: true }); labelsDirty = true; await flyTo(jp.x, jp.y - 1500, 9000, { t: 1.0, h: 0.35, dur: 4200 }); }, 2600);
+    if (jp) await step(async () => { setHudMode('SURFACE RUN'); rx('Struktur terpetakan: ' + fmt(S.buildings) + ' bangunan se-pulau.'); await flyTo(jp.x + 300, jp.y - 400, 2300, { t: 1.12, h: -0.6, dur: 3400 }); }, 2600);
+    if (jp) await step(async () => { setVision('thermal'); setHudMode('SURFACE RUN'); rx('Mode termal. Keramaian disimulasikan di jalan.'); await flyTo(jp.x - 200, jp.y - 200, 1600, { t: 1.2, h: -1.0, dur: 2600 }); }, 2600);
+    if (jp) await step(async () => { setVision('night'); rx('Mode malam.'); await sleep(200); }, 2200);
+    await step(async () => { setVision('fui'); const so = findPlace('Sorong'); if (so) { setHudMode('SEA LANE'); rx('Barat daya: Sorong, gerbang ke Raja Ampat.'); EXTRA.length = 0; EXTRA.push({ name: 'SORONG', sub: 'IBU KOTA PAPUA BARAT DAYA', x: so.x, y: so.y, e: so.e, pri: -10, cls: 'tag', lead: true, force: true }); labelsDirty = true; await flyTo(so.x - 30000, so.y + 15000, 160000, { t: 0.95, h: -0.4, dur: 4200 }); } }, 2400);
+    await step(async () => { setHudMode('SWEEP'); setTool('sweep'); doSweep(4); rx('Sapu: semua sekolah yang terpetakan di Pulau Papua.'); await flyTo(0, -260000, 2.0e6, { t: 0.9, h: 0.25, dur: 3200 }); }, 3200);
+    await step(async () => { setHudMode('SWEEP', 'END'); rx('Briefing selesai. Selamat bertugas di lapangan.'); setTool('info'); scanBeams(null); closePanel(); EXTRA.length = 0; EXTRA.push({ name: 'PAPUA BRIEFING · END', sub: witClock() + ' WIT', x: 0, y: -50000, e: 0, z3: 0, pri: -10, cls: 'tag', lead: true, force: true }); labelsDirty = true; await flyTo(0, -150000, 2.8e6, { t: 0.4, h: 0, dur: 2600 }); }, 2500);
+    setStat(null); hudCode = ''; setHudMode('AREA');
+  } catch (e) { /* dihentikan */ }
+  if (tok === tourTok) { tourOn = false; $('tTour').setAttribute('aria-pressed', 'false'); }
+}
+$('tTour').addEventListener('click', () => { if (tourOn) { stopTour(); rx('Misi dihentikan.'); } else runTour(); });
+
+/* =====================================================================
+   16. PANEL LAPISAN, TOMBOL, BANTUAN
+   ===================================================================== */
+const LAYER_UI = [['terrain','Terrain 3D (DEM)'],['kontur','Garis kontur'],['bangunan','Bangunan 3D'],['jalan','Jalan'],['namaJalan','Nama jalan'],['air','Sungai, danau, laut'],['batas','Batas provinsi & kabupaten'],['populasi','Pilar populasi (Kontur)'],['panas','Panas / kepadatan'],['poi','Fasilitas (POI)'],['keramaian','Simulasi keramaian'],['hujan','Hujan data'],['warnaFungsi','Warna fungsi bangunan']];
+function openLayers() {
+  const h = `<h3>Mode penglihatan</h3><div class="rowbtn">${VIS_ORDER.map(v => `<button class="chip" data-v="${v}" aria-pressed="${v === vision}">${VIS[v].name}</button>`).join('')}</div>
+    <h3>Lapisan</h3><div class="lay">${LAYER_UI.map(([k, n]) => `<label><input type="checkbox" id="ly_${k}" ${LAYERS[k] ? 'checked' : ''}>${esc(n)}</label>`).join('')}</div>
+    <h3>Pembesaran relief · <span id="exV">${U.uExag.value}×</span></h3><input type="range" id="exR" min="1" max="4" step="0.5" value="${U.uExag.value}" aria-label="Pembesaran relief">
+    <h3>Data</h3>${kv([['Bangunan (OSM)', fmt(BASE.stats.buildings)], ['Ruas jalan (OSM)', fmt(BASE.stats.roads)], ['Nama jalan unik', fmt(BASE.stats.streetNames)], ['Fasilitas (OSM)', fmt(BASE.stats.pois)], ['Nama tempat', fmt(BASE.stats.places)], ['Chunk detail', fmt(BASE.stats.chunks)], ['Sel populasi Kontur', fmt(BASE.stats.popCells)]])}
+    <p class="note">Data OSM diekstrak Desember 2026. © kontributor OpenStreetMap (ODbL) · Terrain: Mapzen Terrain Tiles (SRTM, GMTED, ETOPO1) di AWS · Populasi: Kontur Population 2026 (CC BY 4.0).</p>
+    <div class="rowbtn"><button class="chip" id="bFull">Layar penuh</button></div>`;
+  openPanel('LAPISAN', 'Lapisan & mode', 'Atur apa yang dideteksi', h);
+  $('pBody').querySelectorAll('[data-v]').forEach(b => b.onclick = () => { setVision(b.dataset.v); openLayers(); });
+  for (const [k] of LAYER_UI) $('ly_' + k).onchange = e => { LAYERS[k] = e.target.checked; applyLayers(); };
+  $('exR').oninput = e => { U.uExag.value = +e.target.value; $('exV').textContent = e.target.value + '×'; labelsDirty = true; dirty = 2; store('exag', U.uExag.value); };
+  $('bFull').onclick = () => { const el = document.documentElement; try { (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen()).catch(() => rx('Layar penuh tidak diizinkan di tampilan ini.')); } catch (e) { rx('Layar penuh tidak didukung.'); } };
+}
+$('tLay').addEventListener('click', () => { if ($('panel').classList.contains('on') && $('pKick').textContent === 'LAPISAN') closePanel(); else openLayers(); });
+$('tVis').addEventListener('click', cycleVision);
+$('tHelp').addEventListener('click', () => $('help').classList.add('on'));
+$('helpX').addEventListener('click', () => $('help').classList.remove('on'));
+$('help').addEventListener('click', e => { if (e.target.id === 'help') $('help').classList.remove('on'); });
+function buildPresets() {
+  const box = $('presets'), list = [];
+  for (const n of PRESETS) { const o = findPlace(n); if (o) list.push(o); }
+  box.innerHTML = `<button class="chip" data-p="-1">Pulau</button>` + list.map((o, i) => `<button class="chip" data-p="${i}">${esc(o.name)}</button>`).join('');
+  box.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.p; if (tourOn) stopTour();
+    box.querySelectorAll('[data-p]').forEach(z => z.setAttribute('aria-pressed', String(z === b)));
+    if (i < 0) { flyTo(0, -120000, 2.6e6, { t: 0.5, h: 0 }); rx('Pandangan seluruh Pulau Papua.'); try { history.replaceState(null, '', '#'); } catch (e) {} return; }
+    const o = list[i]; flyTo(o.x, o.y, o.kind <= 1 ? 11000 : 7000, { t: 0.95 });
+    rx('Target: ' + o.name + '. Memuat bangunan & nama jalan…'); setHudMode('TARGET');
+    try { history.replaceState(null, '', '#' + o.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')); } catch (e) {}
+  });
+  PRESET_LIST = list;
+}
+let PRESET_LIST = [];
+function hashTarget() {
+  const h = location.hash.slice(1); if (!h) return null;
+  return PRESET_LIST.find(o => o.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') === h) || STAT.places.find(o => o.kind <= 1 && o.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') === h) || null;
+}
+addEventListener('hashchange', () => { const o = hashTarget(); if (o) flyTo(o.x, o.y, 11000, { t: 0.95 }); });
+
+/* =====================================================================
+   17. LOOP RENDER
+   ===================================================================== */
+let lastT = performance.now(), saveT = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+  U.uTime.value = now / 1000;
+  stepAnim(now); stepKeys(dt);
+  cam.t = clamp(cam.t, T_MIN, T_MAX); cam.d = clamp(cam.d, D_MIN, D_MAX);
+  if (BASE) {
+    const gz = groundZ(cam.x, cam.y); cam.z += (gz - cam.z) * (cam.anim ? 0.35 : 0.15);
+  }
+  applyCam();
+  U.uCamD.value = cam.d;
+  U.uLift.value = Math.max(1.2, cam.d * 0.0018);
+  U.uFogN.value = cam.d * (1.6 + cam.t * 2.2); U.uFogF.value = cam.d * (4.5 + cam.t * 9);
+  U.uEdgeN.value = 2200 + cam.d * 0.9; U.uEdgeF.value = 5200 + cam.d * 1.8;
+  U.uCont.value = cam.d < 2500 ? 5 : cam.d < 7000 ? 10 : cam.d < 20000 ? 25 : cam.d < 60000 ? 50 : cam.d < 200000 ? 100 : cam.d < 800000 ? 250 : 500;
+  U.uPopH.value = cam.d * (cam.d > 60000 ? 0.1 : 0.13);
+  U.uBeamH.value = cam.d * (cam.d > 2e5 ? 0.1 : 0.16);
+  if (L.pop) L.pop.visible = LAYERS.populasi && cam.d > 35000;
+  if (L.rain && LAYERS.hujan) { const m = L.rain.material.uniforms; m.uC.value.set(cam.x, cam.y, cam.z - cam.d * 0.05); m.uS.value = cam.d * 2.6; m.uHmax.value = cam.d * 0.9; }
+  if (U.uScan.value.w > 0) { const s = scanAnim ? (now - scanAnim.t0) / 1400 : 1; U.uScanR.value = U.uScan.value.z * ((s % 1.6) / 1.2); }
+  if (route.obj.length) U.uReveal.value = route.len * clamp((now - route.reveal0) / 1600, 0, 1) + 1;
+  for (const o of route.obj) if (o.material.uniforms.uW) o.material.uniforms.uW.value = cam.d * (o.material.uniforms.uGlow.value > 0.5 ? 0.012 : 0.0035);
+  if (BASE) { updateChunks(now); stepBuild(); updateLocalHeat(); stepCrowd(dt, now); updateLabels(); updateHud(now); }
+  renderer.render(scene, camera);
+  if (now - saveT > 1500) { saveT = now; store('cam', { x: cam.x, y: cam.y, d: cam.d, h: cam.h, t: cam.t }); }
+}
+
+/* =====================================================================
+   18. BOOT
+   ===================================================================== */
+async function boot(saved) {
+  const bst = $('bSt'), bbar = $('bBar'); let tot = 0, got = { base: 0, dem: 0 };
+  const clk = setInterval(() => { $('bClk').textContent = witClock(); }, 500);
+  resize(); addEventListener('resize', resize);
+  setVision(saved.vision || recall('vision', CFG.vision));
+  Object.assign(LAYERS, recall('layers', {}), saved.layers || {});
+  CFG.scanR = recall('scanR', CFG.scanR);
+  U.uExag.value = saved.exag || recall('exag', CFG.exag);
+  buildAltScale(); renderStat();
+  bst.textContent = 'Mengunduh data pulau…'; $('bLink').textContent = 'SYNC';
+  const prog = () => { const n = got.base + got.dem; bbar.style.width = clamp(n / 5.0e6 * 100, 2, 98) + '%'; bst.textContent = 'Mengunduh data pulau… ' + fmt(n / 1e6, 1) + ' MB'; };
+  let baseU8, demU8;
+  try {
+    [baseU8, demU8] = await Promise.all([fetchBytes(CFG.dataDir + 'base.dat', n => { got.base = n; prog(); }), fetchBytes(CFG.dataDir + 'dem.dat', n => { got.dem = n; prog(); })]);
+  } catch (e) {
+    const fileProto = location.protocol === 'file:';
+    bst.innerHTML = `<span class="err">Data peta gagal dimuat (${esc(e.message || e)}).<br>${fileProto ? 'File ini dibuka langsung dari disk. Jalankan lewat VS Code: klik kanan index.html → "Open with Live Server".' : 'Pastikan folder data/ ikut terunggah di samping index.html, lalu muat ulang.'}</span>`;
+    clearInterval(clk); return;
+  }
+  bst.textContent = 'Membuka data…';
+  const [bj, dm] = await Promise.all([gunzip(baseU8), gunzip(demU8)]);
+  BASE = JSON.parse(new TextDecoder().decode(bj)); STR = BASE.strings;
+  DEMI = Object.assign({}, BASE.dem, { d: new Int16Array(dm.buffer, dm.byteOffset, dm.byteLength / 2) });
+  bst.textContent = 'Membangun terrain & lapisan…'; bbar.style.width = '99%';
+  await sleep(30);
+  initChunks(); buildIslandLayers(); prepStatic(); prepRings(); buildSearch(); buildPresets(); initCrowd(); applyLayers();
+  const ht = hashTarget(), c0 = saved.cam || recall('cam', null), c = {};
+  if (c0) for (const k of ['x', 'y', 'd', 'h', 't']) if (Number.isFinite(c0[k])) c[k] = c0[k];
+  if (ht) { cam.x = ht.x; cam.y = ht.y - 4e5; cam.d = 1.6e6; cam.t = 0.3; flyTo(ht.x, ht.y, 11000, { t: 0.95, dur: 3600 }); }
+  else if (Object.keys(c).length === 5) { Object.assign(cam, c); cam.d = clamp(cam.d, D_MIN, D_MAX); cam.t = clamp(cam.t, T_MIN, T_MAX); }
+  else { cam.x = 0; cam.y = -120000; cam.d = 4.2e6; cam.t = 0; cam.h = 0; flyTo(0, -150000, 2.5e6, { t: 0.62, h: 0.12, dur: 3200 }); }
+  requestAnimationFrame(frame);
+  $('bLink').textContent = 'OK'; bst.textContent = 'Siap.';
+  setTimeout(() => { $('boot').classList.add('off'); clearInterval(clk); }, 350);
+  rx(ht ? 'Target: ' + ht.name + '.' : 'Peta Pulau Papua siap. Perbesar ke kota untuk melihat bangunan & nama jalan.');
+  window.claude?.hot?.snapshot?.(() => ({ cam: { x: cam.x, y: cam.y, d: cam.d, h: cam.h, t: cam.t }, vision, layers: Object.assign({}, LAYERS), exag: U.uExag.value }));
+}
+const hot = window.claude?.hot;
+if (hot && hot.ready) hot.ready(d => boot(d || {})); else boot(hot?.data ?? {});
+}
+</script>
+</body>
+</html>

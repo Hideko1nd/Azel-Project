@@ -19,3 +19,12 @@ mode malam dengan UFO, mode jalan (avatar) dan mode bangun.
 ## Mengubah tampilan & perilaku
 Semua bagian yang bisa diganti ada di blok **CONTEKAN** paling atas `index.html`.
 Tekan **Ctrl+F** lalu cari `GANTI:` untuk melompat ke tiap bagian.
+
+---
+
+# Peta Taktis Papua (`peta-papua/`)
+
+Peta 3D Pulau Papua bergaya layar misi: bangunan wireframe, nama jalan, kontur,
+batas wilayah, populasi, dan alat detektor (pindai, sapu, rute, ukur, profil elevasi,
+mode termal/malam/sonar). Buka `peta-papua/index.html` dengan **Live Server**.
+Penjelasan lengkap ada di `peta-papua/README.md`.
