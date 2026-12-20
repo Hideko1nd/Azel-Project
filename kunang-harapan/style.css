@@ -1,0 +1,127 @@
+/*
+================= CONTEKAN (style.css) =================
+File ini: semua tampilan (warna, font, bentuk, animasi) halaman
+"Kunang-Kunang Harapan". Dipanggil dari index.html lewat <link>.
+
+Cari "GANTI:" (Ctrl+F) untuk melompat ke tiap bagian.
+
+1. Warna cahaya kunang  → cari  --cahaya
+   Pilihan: #ffe27a kuning ← dipakai sekarang | #9dffb0 hijau | #8fd3ff biru | #ffa3d1 pink
+2. Warna langit         → cari  --langit-atas / --langit-bawah
+   Pilihan: #0b1026 + #2a1b3d ungu malam ← sekarang | #001018 + #003040 laut | #1a0b0b + #3d1f1b senja
+3. Font                 → cari  --font
+   Pilihan: 'Georgia' ← sekarang | 'Trebuchet MS' | 'Courier New' | 'Verdana'
+4. Ukuran kunang        → cari  .kunang
+   Pilihan: 8px kecil | 12px ← sekarang | 18px besar
+5. Lama kedip kunang    → cari  animation: nyala
+   Pilihan: 1s cepat | 1.8s ← sekarang | 3s pelan
+
+Cara mencoba: simpan file, lalu lihat browser (Live Server otomatis refresh).
+=========================================================
+*/
+
+:root {
+  --cahaya: #ffe27a;        /* GANTI: warna kunang → #ffe27a | #9dffb0 | #8fd3ff | #ffa3d1 */
+  --langit-atas: #0b1026;   /* GANTI: warna langit atas → #0b1026 | #001018 | #1a0b0b */
+  --langit-bawah: #2a1b3d;  /* GANTI: warna langit bawah → #2a1b3d | #003040 | #3d1f1b */
+  --font: 'Georgia', serif; /* GANTI: font → 'Georgia' | 'Trebuchet MS' | 'Courier New' | 'Verdana' */
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  height: 100vh;
+  overflow: hidden;
+  font-family: var(--font);
+  color: #f3ecff;
+  background: linear-gradient(var(--langit-atas), var(--langit-bawah));
+}
+
+/* Bintang kecil di latar */
+.bintang {
+  position: absolute;
+  width: 2px; height: 2px;
+  background: white;
+  border-radius: 50%;
+  animation: kedip 3s infinite alternate;
+}
+@keyframes kedip { from { opacity: 0.2; } to { opacity: 1; } }
+
+/* Kotak tulis harapan */
+.panel {
+  position: absolute;
+  bottom: 40px; left: 50%;
+  transform: translateX(-50%);
+  width: min(90%, 460px);
+  text-align: center;
+  z-index: 10;
+}
+h1 { font-weight: normal; letter-spacing: 2px; margin-bottom: 6px; }
+.info { opacity: 0.7; font-size: 14px; margin-bottom: 16px; }
+
+.baris { display: flex; gap: 8px; }
+input {
+  flex: 1;
+  padding: 12px 16px;
+  border-radius: 999px;
+  border: 1px solid #ffffff40;
+  background: #ffffff15;
+  color: white;
+  font-family: inherit;
+  font-size: 15px;
+  outline: none;
+}
+input:focus { border-color: var(--cahaya); }
+
+button {
+  padding: 12px 20px;
+  border: none;
+  border-radius: 999px;
+  background: var(--cahaya);
+  color: #222;
+  font-family: inherit;
+  font-weight: bold;
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+button:hover { transform: scale(1.06); }
+.hapus {
+  margin-top: 10px;
+  background: transparent;
+  color: #ffffff90;
+  font-size: 12px;
+  font-weight: normal;
+}
+
+/* Kunang-kunang */
+.kunang {
+  position: absolute;
+  width: 12px; height: 12px; /* GANTI: ukuran kunang → 8px | 12px | 18px */
+  border-radius: 50%;
+  background: var(--cahaya);
+  box-shadow: 0 0 12px 4px var(--cahaya), 0 0 30px 10px #ffffff20;
+  cursor: pointer;
+  animation: nyala 1.8s infinite alternate; /* GANTI: lama kedip → 1s | 1.8s | 3s */
+}
+@keyframes nyala { from { opacity: 0.5; } to { opacity: 1; } }
+
+/* Kartu yang muncul saat kunang diklik */
+.kartu {
+  position: absolute;
+  top: 40%; left: 50%;
+  transform: translate(-50%, -50%) scale(0.8);
+  max-width: 80%;
+  padding: 24px 32px;
+  border-radius: 16px;
+  background: #ffffff18;
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--cahaya);
+  font-size: 20px;
+  font-style: italic;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: 0.4s;
+  z-index: 20;
+}
+.kartu.tampil { opacity: 1; transform: translate(-50%, -50%) scale(1); }
