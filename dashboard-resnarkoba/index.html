@@ -1,0 +1,1435 @@
+<!DOCTYPE html>
+<!--
+================= CONTEKAN =================
+File ini: dashboard "RESNARKOBA / RANTAI" — tiruan tampilan video (3 cincin data
++ 8 panel statistik) yang bergerak sendiri dalam putaran 10 detik:
+TENANG → NAIK → BERUNTUN → GANGGUAN → SURUT, lalu mengulang.
+PENTING: semua angka di layar adalah SIMULASI (data contoh), bukan data kasus asli.
+Jangan memasukkan data perkara asli ke file ini kalau file akan dibagikan / diunggah.
+
+Cari "GANTI:" (Ctrl+F) untuk melompat ke tiap bagian.
+
+1. Isi teks: versi Satresnarkoba / persis video  → cari  preset:
+   Pilihan: 'narkoba' ← dipakai sekarang | 'asli' (PRETTY EVENTS / CHAIN, label sama persis video)
+   Coba tanpa mengubah file: buka  index.html?preset=asli  (atau ?preset=narkoba)
+2. Judul, subjudul, nama tahap, penangan, catatan → cari  const PRESETS  lalu bagian  narkoba: {
+   Judul: 'RESNARKOBA / RANTAI' ← sekarang | 'SATRESNARKOBA / RANTAI' | 'OPS NARKOBA / RANTAI'
+   (judul dibuat pendek; kalau terlalu panjang, huruf otomatis mengecil)
+3. Lama satu putaran skenario                     → cari  siklusDetik:
+   Pilihan: 10 ← dipakai sekarang (sama dgn video) | 15 | 20 | 30
+4. Besar teks & panel                             → cari  skalaUI:
+   Pilihan: 1 ← sekarang | 1.15 | 1.3 | 0.9   (atau tekan + / - di keyboard, tersimpan otomatis)
+5. Kualitas grafis                                → cari  kualitas:
+   Pilihan: 'otomatis' ← sekarang | 'tinggi' (paling tajam) | 'hemat' (HP / laptop lama)
+6. Kecepatan putar cincin                         → cari  kecepatanPutar:
+   Pilihan: 1 ← sekarang | 0.5 (pelan) | 2 (cepat) | 0 (diam)
+7. Efek cahaya (glow)                             → cari  efekCahaya:
+   Pilihan: true ← sekarang | false (lebih ringan)
+8. Angka awal penghitung total                    → cari  angkaAwal:
+   Pilihan: 2140551 ← sekarang | 0 | angka bebas
+9. Warna                                          → cari  --lav / --blue / --teal / --red / --bg
+   --lav  (cincin 01): #a99bfa ungu ← sekarang | #c792ea | #8fa0ff
+   --blue (cincin 02): #5dbbf8 biru ← sekarang | #4fa3ff | #7cc4ff
+   --teal (cincin 03): #7fd6c8 toska ← sekarang | #5fe0c0 | #9be7ff
+   --red  (gangguan) : #f0646e merah ← sekarang | #ff5a5f | #ff7a59
+   --bg   (latar)    : #02030a ← sekarang | #000000 | #050a18
+10. Font                                          → cari  --f-mono
+   Pilihan: 'JetBrains Mono' ← sekarang | 'IBM Plex Mono' | 'Space Mono' | 'Roboto Mono'
+   (kalau ganti font, ganti juga nama font di baris <link ... fonts.googleapis ...>)
+11. Batas waktu tiap fase                         → cari  const FASE
+12. Kapan kotak catatan muncul                    → cari  const JADWAL_CATATAN
+13. Bentuk angka (biar mirip video)               → cari  const KURVA
+14. Ukuran & posisi cincin                        → cari  const CINCIN
+
+Tombol keyboard: Spasi = jeda/lanjut · 1–5 = lompat ke fase · + / - = besar/kecil tampilan
+                 0 = ukuran awal · F = layar penuh.  Klik nama fase di kiri atas juga bisa.
+
+Cara membuka:
+- Klik dua kali index.html (langsung jalan di Chrome / Edge / Firefox), atau
+- VS Code: klik kanan index.html → "Open with Live Server" (ekstensi Live Server).
+Internet hanya dipakai untuk font JetBrains Mono; tanpa internet tetap jalan (font mono bawaan).
+Paling pas dilihat di layar tegak 4:5 (seperti video) atau monitor; di HP teks jadi kecil
+seperti di video — bisa dicubit (zoom) atau putar HP.
+============================================
+-->
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<title>RESNARKOBA / RANTAI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --u:1px;               /* diisi otomatis oleh skrip (skala tampilan), jangan diubah */
+  --bg:#02030a;          /* GANTI: warna latar → #02030a ← dipakai sekarang | #000000 | #050a18 */
+  --hdr:#02060e;         /* GANTI: warna kepala atas → #02060e ← sekarang | #02030a | #060a16 */
+  --panel:#060914;       /* GANTI: warna panel bawah → #060914 ← sekarang | #0a0e1c | #04060c */
+  --garis:rgba(255,255,255,.045);
+  --teks:#e4e7ef;
+  --redup:#4c515d;
+  --redup2:#2d313c;
+  --lav:#a99bfa;         /* GANTI: warna cincin 01 → #a99bfa ← sekarang | #c792ea | #8fa0ff */
+  --blue:#5dbbf8;        /* GANTI: warna cincin 02 → #5dbbf8 ← sekarang | #4fa3ff | #7cc4ff */
+  --teal:#7fd6c8;        /* GANTI: warna cincin 03 → #7fd6c8 ← sekarang | #5fe0c0 | #9be7ff */
+  --red:#f0646e;         /* GANTI: warna gangguan → #f0646e ← sekarang | #ff5a5f | #ff7a59 */
+  --f-mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace; /* GANTI: font → 'JetBrains Mono' ← sekarang | 'IBM Plex Mono' | 'Space Mono' | 'Roboto Mono' */
+}
+*{box-sizing:border-box}
+html{font-size:calc(var(--u) * 10);-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--teks);font-family:var(--f-mono);overflow:hidden}
+body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;user-select:none;-webkit-user-select:none;font-variant-ligatures:none}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg)}
+
+/* ---------- kepala atas ---------- */
+#hdr{position:relative;flex:0 0 7.6rem;background:var(--hdr);overflow:hidden}
+#brand{position:absolute;left:2.4rem;top:1.55rem;white-space:nowrap}
+#titleRow{display:flex;align-items:baseline;gap:2.6rem;min-width:0}
+#judul{margin:0;font-size:2.27rem;font-weight:700;letter-spacing:.02em;color:#e6eaf2;line-height:1;flex:0 0 auto}
+#subjudul{font-size:1.05rem;color:var(--redup);letter-spacing:.01em;line-height:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#tabs{display:flex;gap:1.75rem;margin-top:1.35rem;font-size:.95rem;font-weight:600;letter-spacing:.07em;line-height:1}
+#tabs button{all:unset;cursor:pointer;color:var(--redup2);line-height:1;transition:color .15s}
+#tabs button:hover{color:#6a6f7c}
+#tabs button.on{color:#eef0f6}
+#tabs button.on::before{content:"\25CF";font-size:.9em;margin-right:.5em;position:relative;top:-.04em}
+#tabs button.on.err{color:var(--red)}
+#tabs button:focus-visible{outline:1px solid #6a6f7c;outline-offset:.3rem}
+.stat{position:absolute;top:1.75rem;pointer-events:none;white-space:nowrap}
+.stat .k{font-size:.86rem;color:var(--redup);letter-spacing:.06em;line-height:1}
+.stat .v{font-size:2rem;font-weight:500;color:#e3e5f1;margin-top:1.12rem;line-height:1;font-variant-numeric:tabular-nums}
+.stat .v.err{color:var(--red)}
+#prog{position:absolute;left:0;right:0;bottom:0;height:.2rem;background:rgba(255,255,255,.07)}
+#progFill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(225,228,236,.62)}
+#progFill.err{background:rgba(232,118,138,.66)}
+
+/* ---------- area cincin ---------- */
+#viz{position:relative;flex:1 1 auto;min-height:0;overflow:hidden}
+#scene{position:absolute;inset:0;width:100%;height:100%;display:block}
+#legend{position:absolute;left:1.6rem;bottom:3.6rem;width:40rem;height:10.4rem;background:rgba(12,16,32,.5)}
+.lg{position:absolute;left:0;right:0;height:1.4rem;line-height:1.4rem;white-space:nowrap}
+.lg i{position:absolute;left:.45rem;top:.12rem;width:.28rem;height:1.16rem}
+.lg b{position:absolute;left:2rem;font-size:.92rem;font-weight:700;color:#dfe2ea;letter-spacing:.03em}
+.lg span{position:absolute;left:16rem;font-size:.84rem;color:#555a66}
+.co{position:absolute;left:5.8rem;padding:.6rem 1.05rem .7rem;background:rgba(4,7,14,.86);border:1px solid rgba(160,170,190,.32);border-left:.2rem solid rgba(225,229,238,.85);opacity:0;white-space:nowrap;pointer-events:none}
+.co .ct{font-size:.85rem;color:#8b909c;letter-spacing:.08em;margin-bottom:.4rem;font-weight:600;line-height:1}
+.co .cl{font-size:1.2rem;color:#d6dae2;line-height:1.42}
+.co.err{border-color:rgba(240,100,110,.5);border-left-color:var(--red)}
+.co.err .ct,.co.err .cl{color:var(--red)}
+#paused{position:absolute;right:1.6rem;top:1.2rem;font-size:.9rem;letter-spacing:.1em;color:#8b909c;display:none}
+
+/* ---------- panel bawah ---------- */
+#panels{flex:0 0 auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,20.8rem);column-gap:1.3rem;row-gap:1.4rem;padding:1.4rem 1.6rem}
+.pn{position:relative;background:var(--panel);border:1px solid var(--garis);overflow:hidden;min-width:0}
+.ph{position:absolute;left:1.1rem;right:1.2rem;top:1.05rem;display:flex;justify-content:space-between;align-items:center;line-height:1;white-space:nowrap;gap:1rem}
+.ph b{font-size:.98rem;font-weight:700;letter-spacing:.07em;color:#c9ccd6;overflow:hidden;text-overflow:ellipsis}
+.ph span{font-size:.88rem;color:#454a55;letter-spacing:.02em;flex:0 0 auto}
+.pc{position:absolute;display:block}
+
+#streamRows{position:absolute;left:1.1rem;right:1.2rem;top:2.85rem;bottom:0}
+.sr{height:1.49rem;display:flex;align-items:center;font-size:.93rem;line-height:1;white-space:nowrap}
+.sr .id{flex:0 0 3.4rem;color:#3a3e4a}
+.sr .nm{flex:1 1 auto;min-width:0;overflow:hidden;color:#c4c8d2}
+.sr .lt{flex:0 0 auto;margin-left:.8rem;color:#c4c8d2;text-align:right}
+.sr:first-child .nm,.sr:first-child .lt{color:#fbfcff;font-weight:700}
+.sr.err .nm,.sr.err .lt{color:var(--red)}
+.sr:nth-child(2){opacity:.8}.sr:nth-child(3){opacity:.72}.sr:nth-child(4){opacity:.64}
+.sr:nth-child(5){opacity:.57}.sr:nth-child(6){opacity:.5}.sr:nth-child(7){opacity:.43}
+.sr:nth-child(8){opacity:.36}.sr:nth-child(9){opacity:.29}.sr:nth-child(10){opacity:.22}.sr:nth-child(11){opacity:.15}
+
+#cvBatch{left:1.2rem;top:4.4rem;width:calc(100% - 2.45rem);height:15rem}
+
+#handlerRows{position:absolute;left:1.1rem;right:1.2rem;top:2.67rem;bottom:0}
+.hr{height:2.06rem;display:flex;align-items:center;font-size:.93rem;line-height:1;white-space:nowrap}
+.hr .nm{flex:1 1 auto;min-width:0;overflow:hidden;color:#c9ccd6;transition:color .6s}
+.hr .bar{position:relative;flex:0 0 8.4rem;height:.68rem;background:#151926;margin-left:1rem}
+.hr .bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:#bfc3ce;transition:width .25s linear,background-color .6s}
+.hr .val{flex:0 0 2.05rem;text-align:right;color:#c9ccd6;transition:color .6s}
+.hr.err .nm,.hr.err .val{color:var(--red)}
+.hr.err .bar i{background:var(--red)}
+
+#grpLabels{position:absolute;left:1.2rem;top:2.95rem;width:6.6rem}
+.gl{height:1.66rem;line-height:1.66rem;font-size:.76rem;color:#555a66;overflow:hidden;white-space:nowrap}
+#cvGroup{left:8.2rem;top:3rem;width:calc(100% - 9.2rem);height:16.6rem}
+
+#latRows{position:absolute;left:1.1rem;right:1.2rem;top:0;bottom:0;pointer-events:none}
+.lr{position:absolute;left:0;right:0;height:2rem;margin-top:-1rem;display:flex;align-items:center;justify-content:space-between;line-height:1}
+.lr span{font-size:.8rem;color:#555a66}
+.lr b{font-size:1.45rem;font-weight:600;color:#e6e8ef;font-variant-numeric:tabular-nums}
+.lr b.err{color:var(--red)}
+#cvLat{left:4.7rem;top:2.6rem;width:calc(100% - 11.9rem);height:calc(100% - 3.2rem)}
+
+#thrBig{position:absolute;left:1.15rem;top:3.35rem;font-size:4.1rem;font-weight:600;line-height:1;letter-spacing:-.01em;color:#e8eaf1;font-variant-numeric:tabular-nums}
+#thrSub{position:absolute;left:1.25rem;top:7.9rem;font-size:.84rem;color:#4e5360;white-space:nowrap;transition:color 1.2s}
+#thrSub.err{color:var(--red);transition:color .2s}
+#cvThr{left:1.2rem;top:10.6rem;width:calc(100% - 2.45rem);height:calc(100% - 11.6rem)}
+
+#cvRetry{left:1.1rem;top:3.1rem;width:calc(100% - 2.5rem);height:calc(100% - 4.1rem)}
+
+#ldTxt{position:absolute;left:1.2rem;top:3.25rem;font-size:1.28rem;font-weight:700;line-height:1;color:#e8eaf1;white-space:nowrap}
+#ldSub{position:absolute;left:1.2rem;top:5.5rem;font-size:.84rem;color:#4e5360;white-space:nowrap}
+#cvLoad{left:1.2rem;top:9.7rem;width:calc(100% - 2.2rem);height:calc(100% - 11.4rem)}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="hdr">
+    <div id="brand">
+      <div id="titleRow"><h1 id="judul"></h1><span id="subjudul"></span></div>
+      <nav id="tabs" aria-label="Fase skenario"></nav>
+    </div>
+    <div id="stats"></div>
+    <div id="prog"><i id="progFill"></i></div>
+  </header>
+
+  <main id="viz">
+    <canvas id="scene" aria-hidden="true"></canvas>
+    <div class="co" id="co0"></div>
+    <div class="co" id="co1"></div>
+    <div class="co err" id="co2"></div>
+    <div class="co" id="co3"></div>
+    <div id="legend"></div>
+    <div id="paused">JEDA</div>
+  </main>
+
+  <section id="panels">
+    <div class="pn" id="pStream"><div class="ph"><b></b><span></span></div><div id="streamRows"></div></div>
+    <div class="pn" id="pBatch"><div class="ph"><b></b><span></span></div><canvas class="pc" id="cvBatch"></canvas></div>
+    <div class="pn" id="pHandler"><div class="ph"><b></b><span></span></div><div id="handlerRows"></div></div>
+    <div class="pn" id="pGroup"><div class="ph"><b></b><span></span></div><div id="grpLabels"></div><canvas class="pc" id="cvGroup"></canvas></div>
+    <div class="pn" id="pLat"><div class="ph"><b></b><span></span></div><canvas class="pc" id="cvLat"></canvas><div id="latRows"></div></div>
+    <div class="pn" id="pThr"><div class="ph"><b></b><span></span></div><div id="thrBig">0</div><div id="thrSub"></div><canvas class="pc" id="cvThr"></canvas></div>
+    <div class="pn" id="pRetry"><div class="ph"><b></b><span></span></div><canvas class="pc" id="cvRetry"></canvas></div>
+    <div class="pn" id="pLoad"><div class="ph"><b></b><span></span></div><div id="ldTxt"></div><div id="ldSub"></div><canvas class="pc" id="cvLoad"></canvas></div>
+  </section>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ============================ 1. PENGATURAN ============================ */
+const PENGATURAN = {
+  preset: 'narkoba',      // GANTI: isi teks → 'narkoba' ← dipakai sekarang | 'asli' (label persis video)
+  siklusDetik: 10,        // GANTI: lama 1 putaran (detik) → 10 ← sekarang (sama dgn video) | 15 | 20 | 30
+  skalaUI: 1,             // GANTI: besar teks & panel → 1 ← sekarang | 1.15 | 1.3 | 0.9
+  kualitas: 'otomatis',   // GANTI: grafis → 'otomatis' ← sekarang | 'tinggi' | 'hemat'
+  kecepatanPutar: 1,      // GANTI: putaran cincin → 1 ← sekarang | 0.5 | 2 | 0 (diam)
+  efekCahaya: true,       // GANTI: glow → true ← sekarang | false (lebih ringan)
+  angkaAwal: 2140551,     // GANTI: angka awal penghitung total → 2140551 ← sekarang | 0 | bebas
+};
+
+/* ====================== 2. ISI TEKS (PRESET) ====================== */
+// Semua teks di layar diambil dari sini. Ubah teks di dalam tanda kutip saja.
+const PRESETS = {
+  narkoba: {
+    judul: 'RESNARKOBA / RANTAI',            // GANTI: judul besar kiri atas (pendek saja)
+    subjudul: '3 tahap · data simulasi',     // GANTI: teks kecil di samping judul
+    lokal: 'id-ID',                          // GANTI: format angka → 'id-ID' (2.140.551) ← sekarang | 'en-US' (2,140,551)
+    fase: ['TENANG', 'NAIK', 'BERUNTUN', 'GANGGUAN', 'SURUT'],
+    stat: ['DATA', 'PELIMPAHAN', 'DATA / DTK', 'P99', 'TAHAP'],
+    cincin: [                                // 01 = dalam, 02 = tengah, 03 = luar
+      { nama: 'LAPORAN',      penangan: ['Verifikasi Info', 'Analisis Jaringan', 'Cek Residivis', 'Log Audit'] },
+      { nama: 'PENYELIDIKAN', penangan: ['Sinkron Data Lidik', 'Profil Target', 'Laporan Harian'] },
+      { nama: 'PENYIDIKAN',   penangan: ['Berkas Perkara', 'Uji Labfor', 'Tahti'] },
+    ],
+    labelCincin: [['LAPORAN', 'INTEL', 'SIBER'], ['LIDIK', 'PROFIL', 'PEMETAAN'], ['BARBUK', 'LABFOR', 'BERKAS', 'TAHTI']],
+    kelompok: ['laporan', 'intel', 'siber', 'lidik', 'sidik', 'barbuk', 'labfor', 'berkas', 'tahti', 'rehab'],
+    kelompokGangguan: 'lidik',               // baris yang memerah saat GANGGUAN
+    peristiwa: [
+      'laporan.aduan.masuk', 'laporan.aduan.diverifikasi', 'laporan.lp.diterbitkan', 'laporan.info.diteruskan',
+      'intel.info.diterima', 'intel.info.dinilai', 'intel.target.dicatat', 'intel.lokasi.ditandai',
+      'siber.akun.dipantau', 'siber.konten.dilaporkan', 'siber.transaksi.ditandai',
+      'lidik.target.diprofil', 'lidik.lokasi.dipetakan', 'lidik.sprin.terbit', 'lidik.target.diamankan',
+      'sidik.sprindik.terbit', 'sidik.tersangka.diperiksa', 'sidik.saksi.diperiksa', 'sidik.bap.selesai',
+      'barbuk.sabu.disita', 'barbuk.ganja.disita', 'barbuk.bb.ditimbang', 'barbuk.bb.dilabel',
+      'labfor.sampel.dikirim', 'labfor.uji.selesai', 'labfor.hasil.diterima',
+      'berkas.tahap1.dikirim', 'berkas.p19.dikembalikan', 'berkas.p21.diterima', 'berkas.tahap2.selesai',
+      'tahti.tahanan.dititipkan', 'tahti.penahanan.diperpanjang',
+      'rehab.asesmen.dijadwalkan', 'rehab.asesmen.selesai', 'rehab.rujukan.dikirim',
+    ],
+    catatan: [
+      { judul: 'ALUR',              baris: ['laporan → penyelidikan → penyidikan', 'satu antrean per tahap'] },
+      { judul: 'PERCABANGAN',       baris: ['lidik.target.diamankan', '→ berkas · labfor · tahti'] },
+      { judul: 'GANGGUAN PENANGAN', baris: ['penyelidikan · Sinkron Data Lidik', 'tahap luar tertahan · diulang'] },
+      { judul: 'TUNTAS',            baris: ['semua tahap bersih', 'p99 ujung-ke-ujung 1,9 dtk'] },
+    ],
+    panel: [
+      ['ALIRAN / TERBARU', 'detak 250ms'],
+      ['AMBIL / UKURAN BATCH', 'batas 100'],
+      ['PENANGAN / AKTIF', '{n} penangan'],
+      ['KELOMPOK × WAKTU', 'wadah 250ms'],
+      ['LATENSI / PERSENTIL', 'ms'],
+      ['DATA TERPROSES', 'terkirim / dtk'],
+      ['ULANG / JEDA', 'maks 5'],
+      ['BEBAN / PROFIL', 'rantai'],
+    ],
+    kata: { total: 'total', semuaOk: 'semua terkonfirmasi', diulang: 'diulang', ULANG: 'ULANG',
+            beban: 'beban', perDtk: 'data/dtk', antre: 'antre', penangan: 'penangan' },
+  },
+
+  // Label persis seperti di video (bahasa Inggris).
+  asli: {
+    judul: 'PRETTY EVENTS / CHAIN',
+    subjudul: '3 services · outbox per ring',
+    lokal: 'en-US',
+    fase: ['CALM', 'RAMP', 'CASCADE', 'FAULT', 'DRAIN'],
+    stat: ['EVENTS', 'HOPS', 'EV / S', 'P99', 'SERVICES'],
+    cincin: [
+      { nama: 'CHECKOUT',   penangan: ['OrderProjector', 'CartCleaner', 'FraudScorer', 'AuditLogger'] },
+      { nama: 'PAYMENTS',   penangan: ['LedgerProjector', 'PayoutScheduler', 'WebhookDispatcher'] },
+      { nama: 'FULFILMENT', penangan: ['PickListBuilder', 'CarrierBooker', 'EmailNotifier'] },
+    ],
+    labelCincin: [['CHECKOUT', 'CARTS', 'CATALOG'], ['PAYMENTS', 'LEDGER', 'BILLING'], ['SHIPPING', 'INVENTORY', 'NOTIFY', 'RETURNS']],
+    kelompok: ['orders', 'carts', 'billing', 'payments', 'webhooks', 'support', 'notifications', 'inventory', 'shipping', 'auth'],
+    kelompokGangguan: 'payments',
+    peristiwa: [
+      'orders.order.paid', 'orders.order.refunded', 'orders.order.split', 'orders.order.placed', 'orders.order.cancelled', 'orders.order.fulfilled',
+      'carts.cart.created', 'carts.cart.checked_out', 'carts.cart.item_added', 'carts.cart.item_removed',
+      'billing.invoice.paid', 'billing.invoice.issued',
+      'payments.payment.authorized', 'payments.payment.captured', 'payments.payment.refunded', 'payments.payout.sent', 'payments.payout.failed',
+      'webhooks.webhook.delivered', 'webhooks.webhook.failed', 'webhooks.endpoint.disabled',
+      'support.ticket.opened', 'support.ticket.replied', 'support.ticket.closed',
+      'notifications.email.sent', 'notifications.email.bounced', 'notifications.sms.sent',
+      'inventory.stock.depleted', 'inventory.stock.reserved',
+      'shipping.shipment.created', 'shipping.shipment.returned', 'shipping.label.printed',
+      'auth.user.registered', 'auth.session.revoked', 'auth.mfa.enabled',
+      'catalog.product.updated', 'users.user.registered',
+    ],
+    catatan: [
+      { judul: 'CHAIN',         baris: ['checkout → payments → fulfilment', 'one outbox per ring'] },
+      { judul: 'FAN-OUT',       baris: ['payments.payment.captured', '→ pick list · carrier · email'] },
+      { judul: 'HANDLER FAULT', baris: ['payments · LedgerProjector', 'outer rings stall · retrying'] },
+      { judul: 'CAUGHT UP',     baris: ['every ring drained', 'end-to-end p99 1.9s'] },
+    ],
+    panel: [
+      ['STREAM / TAIL', 'tick 250ms'],
+      ['POLL / BATCH SIZE', 'cap 100'],
+      ['HANDLERS / ACTIVE', '{n} consumers'],
+      ['GROUP × TIME', '250ms bins'],
+      ['LATENCY / PERCENTILES', 'ms'],
+      ['THROUGHPUT', 'delivered / s'],
+      ['RETRIES / BACKOFF', 'max 5'],
+      ['LOAD / PROFILE', 'chain'],
+    ],
+    kata: { total: 'total', semuaOk: 'all acked', diulang: 'retrying', ULANG: 'RETRY',
+            beban: 'load', perDtk: 'ev/s', antre: 'queued', penangan: 'consumers' },
+  },
+};
+
+/* ================= 3. JADWAL & KURVA (biar sama dengan video) ================= */
+// Semua waktu ditulis dalam "detik dari 10" (satu putaran video = 10 detik).
+const FASE = [0, 1.2, 2.8, 5.5, 6.8, 10];        // GANTI: batas fase TENANG|NAIK|BERUNTUN|GANGGUAN|SURUT
+const JADWAL_CATATAN = [[0.62, 2.42], [3.22, 5.15], [5.63, 6.68], [8.03, 9.5]]; // GANTI: [muncul, hilang] kotak ALUR | PERCABANGAN | GANGGUAN | TUNTAS
+const PROFIL_BEBAN = { naik: [1.2, 2.75], turun: [5.95, 7.0] }; // GANTI: kapan beban naik / turun
+// Titik-titik angka yang dibaca langsung dari video: [detik, nilai]
+const KURVA = {
+  dtk:     [[0,265],[0.5,315],[1,315],[1.5,320],[2,385],[2.5,730],[3,1315],[3.5,1745],[4,2100],[4.5,2380],[5,2555],[5.5,2580],[6,2550],[6.5,2490],[7,2445],[7.5,2610],[8,2500],[8.5,2095],[9,1450],[9.5,870],[10,265]],
+  oper:    [[0,0],[0.5,105],[1,185],[1.5,290],[2,415],[2.5,745],[3,1300],[3.5,1880],[4,2585],[4.5,3260],[5,3950],[5.5,4600],[6,5165],[6.5,5685],[7,6320],[7.5,7160],[8,7805],[8.5,8085],[9,8205],[9.5,8275],[10,8335]],
+  total:   [[0,0],[0.5,150],[1,300],[1.5,485],[2,850],[2.5,1510],[3,2525],[3.5,3765],[4,4990],[4.5,6385],[5,7880],[5.5,9330],[6,10735],[6.5,11890],[7,12625],[7.5,13330],[8,14140],[8.5,14990],[9,15340],[9.5,15620],[10,15770]],
+  antre1:  [[0,0],[2.5,0],[3,160],[4,370],[5,685],[5.5,888],[6,1015],[6.25,1030],[6.5,955],[7,580],[7.5,55],[7.75,0],[10,0]],
+  antre2:  [[0,0],[7.2,0],[7.45,5],[7.7,0],[10,0]],
+  p50:     [[0,22],[2,22],[3,26],[5.5,28],[5.75,32],[6.2,33],[6.8,30],[7.5,22],[8,18],[9.5,17],[10,22]],
+  p95:     [[0,29],[1.5,28],[2,33],[2.5,60],[3,98],[4,104],[5.6,105],[5.75,560],[6.2,589],[6.6,575],[6.85,560],[6.95,74],[7.2,60],[7.5,38],[8,29],[10,29]],
+  p99:     [[0,30],[0.5,29],[1,29],[1.5,28],[2,35],[2.5,65],[3,104],[3.5,109],[4,112],[4.5,108],[5,111],[5.6,111],[5.72,820],[6,855],[6.5,793],[7,884],[7.25,860],[7.4,60],[7.5,47],[8,30],[10,30]],
+  ulang:   [[0,0],[5.5,0],[5.6,5],[5.8,13],[6,21],[6.2,31],[6.4,43],[6.6,63],[6.8,79],[10,79]],
+  diulang: [[0,0],[5.55,0],[5.8,60],[6.2,100],[6.8,90],[7.1,80],[7.3,0],[10,0]],
+  batch:   [[0,9],[1.8,10],[2,24],[2.25,31],[2.75,41],[3,47],[3.25,54],[3.75,63],[4.25,68],[5.5,71],[7.75,73],[8,55],[8.5,40],[9,24],[9.5,14],[10,8]], // % dari batas 100
+  // kepadatan efek di area cincin (0–1), diukur dari video
+  duri:    [[0,.1],[1,.12],[2,.14],[2.5,.2],[3,.26],[3.5,.44],[4,.48],[4.5,.63],[5,.79],[5.5,.8],[6,.86],[6.5,1],[7,.92],[7.5,.76],[8,.65],[8.5,.48],[9,.29],[9.5,.17],[10,.1]], // cincin 01
+  garis2:  [[0,.07],[.6,.16],[1.6,.15],[2.1,.1],[2.6,.15],[3.1,.2],[4.1,.2],[4.6,.32],[5.1,.49],[5.6,.47],[6.1,.64],[6.6,.41],[7.1,.25],[7.6,.53],[8.1,1],[8.6,.97],[9.1,.7],[9.6,.45],[10,.15]], // garis biru
+  garis3:  [[0,.16],[1.6,.15],[2.6,.15],[3.6,.35],[4.1,.45],[5.1,.42],[5.6,.5],[6.1,.7],[6.6,.8],[7.6,.95],[7.9,.85],[8.3,.45],[8.9,.3],[10,.2]], // garis toska
+};
+
+/* ==================== 4. BENTUK CINCIN (pecahan tinggi area) ==================== */
+const CINCIN = [ // r0 = tepi dalam, r1 = tepi luar, lab = posisi kotak nomor, putar = derajat/detik (+ searah jarum jam), sel = jumlah kotak
+  { r0: .124, r1: .180, lab: .155,  putar:  2.5, sel: 56,  tik: 5,   angka: false }, // GANTI: cincin 01 (dalam)
+  { r0: .360, r1: .433, lab: .4075, putar: -4.0, sel: 154, tik: 2.5, angka: true  }, // GANTI: cincin 02 (tengah)
+  { r0: .603, r1: .687, lab: .66,   putar:  3.5, sel: 250, tik: 2,   angka: true  }, // GANTI: cincin 03 (luar)
+];
+const PUSAT = { x: 0.547, y: 0.497, rasio: 1.1285 }; // GANTI: posisi pusat cincin (x dari tengah, dlm satuan tinggi)
+const CATATAN_POS = [ // posisi kotak catatan (top = % tinggi area) dan titik yang ditunjuk (sudut derajat, r = jarak dari pusat)
+  { top: 6,  sudut: 162, r: .186, ax: 0.2,  ay: 1 },
+  { top: 20, sudut: 195, r: .437, ax: 0.35, ay: 1 },
+  { top: 62, sudut: 217.8, r: .44, ax: 0.15, ay: 0 },
+  { top: 77.5, sudut: 168.4, r: .688, ax: 0.43, ay: 0 },
+];
+
+/* ================================ 5. ALAT BANTU ================================ */
+// Preset juga bisa dipilih lewat alamat, mis. index.html?preset=asli (hanya nama yang ada di PRESETS)
+const presetUrl = (() => { try { return new URLSearchParams(location.search).get('preset'); } catch (e) { return null; } })();
+const namaPreset = presetUrl && Object.prototype.hasOwnProperty.call(PRESETS, presetUrl) ? presetUrl : PENGATURAN.preset;
+const P = PRESETS[namaPreset] || PRESETS.narkoba;
+const T = Math.max(4, Number(PENGATURAN.siklusDetik) || 10);
+const NF = new Intl.NumberFormat(P.lokal);
+const fmt = n => NF.format(n);
+const TAU = Math.PI * 2, DEG = Math.PI / 180;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const sstep = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+const rnd = (a, b) => a + Math.random() * (b - a);
+const r5 = v => Math.round(v / 5) * 5;
+const $ = id => document.getElementById(id);
+const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const hash = i => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+const vnoise = (x, seed) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return lerp(hash(i + seed * 57.31), hash(i + 1 + seed * 57.31), u); };
+const HEX = '0123456789abcdef';
+const hex4 = () => { let s = ''; for (let i = 0; i < 4; i++) s += HEX[(Math.random() * 16) | 0]; return s; };
+
+// Kurva halus (monoton) atau lurus dari titik-titik [x, y]
+function kurva(pts, halus) {
+  const n = pts.length, xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const m = new Array(n).fill(0);
+  if (halus) {
+    const d = [];
+    for (let i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]));
+    m[0] = d[0]; m[n - 1] = d[n - 2];
+    for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+    for (let i = 0; i < n - 1; i++) {
+      if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+      const a = m[i] / d[i], b = m[i + 1] / d[i], h = a * a + b * b;
+      if (h > 9) { const t = 3 / Math.sqrt(h); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; }
+    }
+  }
+  return x => {
+    if (x <= xs[0]) return ys[0];
+    if (x >= xs[n - 1]) return ys[n - 1];
+    let i = 1; while (xs[i] < x) i++;
+    const x0 = xs[i - 1], x1 = xs[i], h = x1 - x0, t = (x - x0) / h;
+    if (!halus) return lerp(ys[i - 1], ys[i], t);
+    const t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * ys[i - 1] + (t3 - 2 * t2 + t) * h * m[i - 1] + (-2 * t3 + 3 * t2) * ys[i] + (t3 - t2) * h * m[i];
+  };
+}
+const K = {
+  dtk: kurva(KURVA.dtk, true), oper: kurva(KURVA.oper, true), total: kurva(KURVA.total, true),
+  antre1: kurva(KURVA.antre1, true), antre2: kurva(KURVA.antre2, false),
+  p50: kurva(KURVA.p50, false), p95: kurva(KURVA.p95, false), p99: kurva(KURVA.p99, false),
+  ulang: kurva(KURVA.ulang, false), diulang: kurva(KURVA.diulang, false), batch: kurva(KURVA.batch, false),
+  duri: kurva(KURVA.duri, true), garis2: kurva(KURVA.garis2, true), garis3: kurva(KURVA.garis3, true),
+};
+const bebanAt = s => {
+  const [n0, n1] = PROFIL_BEBAN.naik, [t0, t1] = PROFIL_BEBAN.turun;
+  if (s < n0) return 0;
+  if (s < n1) return sstep((s - n0) / (n1 - n0));
+  if (s < t0) return 1;
+  if (s < t1) return 1 - sstep((s - t0) / (t1 - t0));
+  return 0;
+};
+const faseAt = s => { for (let i = 4; i >= 0; i--) if (s >= FASE[i]) return i; return 0; };
+
+function rgbVar(name, fallback) {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(v);
+  if (!m) return fallback;
+  let h = m[1]; if (h.length === 3) h = h.split('').map(c => c + c).join('');
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+const fontFam = () => getComputedStyle(document.body).fontFamily || 'monospace';
+
+/* ======================= 6. KEADAAN SIMULASI (per frame) ======================= */
+const PER_SIKLUS = KURVA.total[KURVA.total.length - 1][1];
+const ST = {
+  time: 0, s: 0, cyc: 0, fase: 0, beban: 0, zoom: 1,
+  dtk: 265, dtkTampil: 265, ratePeristiwa: 300, rateOper: 200,
+  total: 0, oper: 0, antre1: 0, antre2: 0, p50: 22, p95: 29, p99: 30,
+  ulangSel: 0, ulangPudar: 1, diulang: 0, gangguan: false, merahCincin: 0, merahNaik: 0, merahTepi: 0,
+  g1: 0.1, g2: 0.1, g3: 0.15,
+};
+function hitung(time) {
+  const cyc = Math.floor(time / T);
+  const s = ((time - cyc * T) / T) * 10;
+  ST.time = time; ST.cyc = cyc; ST.s = s;
+  ST.fase = faseAt(s);
+  ST.beban = bebanAt(s);
+  ST.zoom = 1 + 0.028 * bebanAt(s - 0.2);
+  ST.dtk = K.dtk(s);
+  const k = 10 / T;
+  ST.ratePeristiwa = Math.max(60, (K.total(Math.min(10, s + 0.08)) - K.total(Math.max(0, s - 0.08))) / ((Math.min(10, s + 0.08) - Math.max(0, s - 0.08)) || 1)) * k;
+  ST.rateOper = Math.max(40, (K.oper(Math.min(10, s + 0.08)) - K.oper(Math.max(0, s - 0.08))) / ((Math.min(10, s + 0.08) - Math.max(0, s - 0.08)) || 1)) * k;
+  ST.total = PENGATURAN.angkaAwal + cyc * PER_SIKLUS + r5(K.total(s));
+  ST.oper = r5(K.oper(s));
+  ST.antre1 = r5(K.antre1(s));
+  ST.antre2 = r5(K.antre2(s));
+  ST.gangguan = s >= 5.55 && s < 7.3;
+  ST.ulangSel = s < 8.35 ? Math.round(K.ulang(s)) : 0;
+  ST.ulangPudar = s < 7.45 ? 1 : clamp(1 - (s - 7.45) / 0.9, 0, 1);
+  ST.diulang = r5(K.diulang(s));
+  ST.g1 = clamp(K.duri(s), 0.05, 1); ST.g2 = clamp(K.garis2(s), 0.03, 1); ST.g3 = clamp(K.garis3(s), 0.05, 1);
+  // sel merah cincin 02: tumbuh 5.55→6.8, turun separuh di 6.9, hilang di 7.9 (sesuai video)
+  ST.merahNaik = clamp((s - 5.55) / 1.25, 0, 1);
+  ST.merahCincin = s < 5.55 ? 0 : s < 6.85 ? 1 : s < 6.95 ? lerp(1, 0.45, (s - 6.85) / 0.1) : s < 7.5 ? 0.45 : clamp(0.45 * (1 - (s - 7.5) / 0.4), 0, 1);
+  ST.merahTepi = s < 5.55 ? 0 : s < 6.9 ? clamp((s - 5.55) / 0.15, 0, 1) : clamp(1 - (s - 6.9) / 0.25, 0.12, 1) * clamp(1 - (s - 7.4) / 0.3, 0, 1);
+  return ST;
+}
+
+/* ================================ 7. KEPALA ATAS ================================ */
+const Kepala = (() => {
+  const judul = $('judul'), sub = $('subjudul'), tabs = $('tabs'), stats = $('stats'), prog = $('progFill');
+  judul.textContent = P.judul; sub.textContent = P.subjudul; document.title = P.judul;
+  const tabEls = P.fase.map((nama, i) => {
+    const b = mk('button', '', nama); b.type = 'button';
+    b.title = 'Lompat ke fase ' + nama + ' (tombol ' + (i + 1) + ')';
+    b.addEventListener('click', () => lompatFase(i));
+    tabs.append(b); return b;
+  });
+  const POS = [39.2, 51.1, 63.2, 75.1, 87.1];
+  const vals = P.stat.map((k, i) => {
+    const d = mk('div', 'stat'); d.style.left = POS[i] + '%';
+    const v = mk('div', 'v', '0'); d.append(mk('div', 'k', k), v); stats.append(d); return v;
+  });
+  vals[4].textContent = String(P.cincin.length);
+  let lastFase = -1, lastErr = null;
+  const cache = ['', '', '', '', ''];
+  let tNum = 0;
+  function set(i, txt) { if (cache[i] !== txt) { cache[i] = txt; vals[i].textContent = txt; } }
+  function update(st, dt) {
+    if (st.fase !== lastFase) {
+      tabEls.forEach((b, i) => { b.classList.toggle('on', i === st.fase); b.classList.toggle('err', i === 3 && st.fase === 3); });
+      prog.classList.toggle('err', st.fase === 3);
+      lastFase = st.fase;
+    }
+    prog.style.width = (st.s * 10).toFixed(2) + '%';
+    set(0, fmt(st.total));
+    set(1, fmt(st.oper));
+    tNum -= dt;
+    if (tNum <= 0) { // angka per detik & P99 bergetar halus seperti di video
+      tNum = 0.09;
+      st.dtkTampil = r5(st.dtk * rnd(0.985, 1.015));
+      set(2, fmt(st.dtkTampil));
+      set(3, Math.round(st.p99) + 'ms');
+    }
+    const err = st.p99 > 300;
+    if (err !== lastErr) { vals[3].classList.toggle('err', err); lastErr = err; }
+  }
+  function pasJudul() { // kecilkan judul kalau terlalu panjang
+    judul.style.fontSize = '';
+    const batas = $('hdr').clientWidth * 0.392 - judul.getBoundingClientRect().left - 12;
+    const w = judul.scrollWidth;
+    if (w > batas * 0.72 && batas > 0) judul.style.fontSize = (2.27 * Math.max(0.6, (batas * 0.72) / w)) + 'rem';
+    $('brand').style.maxWidth = Math.max(0, batas) + 'px';
+  }
+  return { update, pasJudul };
+})();
+
+/* ===================== 8. LEGENDA & KOTAK CATATAN (HTML) ===================== */
+const Lapisan = (() => {
+  const legend = $('legend');
+  const warna = ['var(--lav)', 'var(--blue)', 'var(--teal)'];
+  const stEls = P.cincin.map((c, i) => {
+    const row = mk('div', 'lg'); row.style.top = [1.5, 4.5, 7.3][i] + 'rem';
+    const sw = mk('i'); sw.style.background = warna[i];
+    const s = mk('span', '', '');
+    row.append(sw, mk('b', '', '0' + (i + 1) + ' / ' + c.nama), s); legend.append(row);
+    return s;
+  });
+  const coEls = P.catatan.slice(0, CATATAN_POS.length).map((c, i) => { // maks. 4 kotak (co0..co3)
+    const el = $('co' + i); if (!el) return null;
+    el.style.top = CATATAN_POS[i].top + '%';
+    el.append(mk('div', 'ct', c.judul));
+    c.baris.forEach(b => el.append(mk('div', 'cl', b)));
+    return el;
+  }).filter(Boolean);
+  const cacheSt = ['', '', ''], cacheOp = coEls.map(() => -1);
+  const opac = coEls.map(() => 0);
+  function alphaCatatan(s, [a, b]) { // muncul 0,15 dtk, hilang 0,15 dtk (sesuai video)
+    if (s < a || s > b + 0.15) return 0;
+    if (s < a + 0.15) return (s - a) / 0.15;
+    if (s > b) return 1 - (s - b) / 0.15;
+    return 1;
+  }
+  function update(st) {
+    const q = [st.antre1, st.antre2, 0];
+    P.cincin.forEach((c, i) => {
+      const t = c.penangan.length + ' ' + P.kata.penangan + ' · ' + fmt(q[i]) + ' ' + P.kata.antre;
+      if (t !== cacheSt[i]) { cacheSt[i] = t; stEls[i].textContent = t; }
+    });
+    JADWAL_CATATAN.forEach((jd, i) => {
+      if (!coEls[i]) return;
+      const a = Math.round(alphaCatatan(st.s, jd) * 100) / 100;
+      opac[i] = a;
+      if (a !== cacheOp[i]) { cacheOp[i] = a; coEls[i].style.opacity = a; }
+    });
+  }
+  return { update, coEls, opac };
+})();
+
+/* ============================ 9. ADEGAN CINCIN (canvas) ============================ */
+const Adegan = (() => {
+  const viz = $('viz'), cv = $('scene'), ctx = cv.getContext('2d');
+  const gcv = document.createElement('canvas'), gctx = gcv.getContext('2d');   // cahaya 1/4
+  const g2cv = document.createElement('canvas'), g2ctx = g2cv.getContext('2d'); // cahaya 1/16
+  let dpr = 1, W = 1, H = 1, cw = 1, ch = 1, R = 1, cx = 0, cy = 0, gw = 1, gh = 1;
+  const GS = 0.25, ZMAX = 1.03, MAXTEX = 2048;
+  let maxDpr = PENGATURAN.kualitas === 'hemat' ? 1 : 2;
+  const hemat = PENGATURAN.kualitas === 'hemat';
+  let pakaiCahaya = PENGATURAN.efekCahaya && !hemat;
+  let C = {};   // warna [r,g,b]
+  let spr = {}; // gambar kecil siap pakai
+  const rotasi = [Math.random() * TAU, Math.random() * TAU, Math.random() * TAU];
+  let intiRot = 0;
+  let tekstur = [null, null, null], teksturInti = null;
+  let binTerlihat = [[], [], []];
+
+  // ---- data dinamis ----
+  const sorot = [[], [], []];   // sel menyala
+  const berkas = [];            // ikatan garis cahaya (streak)
+  const lompat = [];            // kurva perpindahan antar cincin
+  const penanda = [];           // lingkaran kecil
+  const selMerah = [];          // sel cincin 02 yang memerah saat gangguan
+  for (let i = 0; i < CINCIN[1].sel; i++) if (Math.random() < 0.45) selMerah.push({ i, u: Math.random() * 0.9, b: rnd(0.55, 1) });
+  for (let i = 0; i < 28; i++) penanda.push({ celah: i % 3 === 0 ? 0 : 1, t: Math.random(), a: Math.random() * TAU, w: rnd(-0.05, 0.05), z: rnd(0.7, 1.35), merah: Math.random() < 0.55 });
+  const percik = Array.from({ length: 34 }, () => ({ a: Math.random() * TAU, s: rnd(0, 100) })); // kilau tepi cincin 02 saat gangguan
+  const spawnAcc = [0, 0, 0, 0, 0, 0];
+
+  function baca() {
+    C.lav = rgbVar('--lav', [169, 155, 250]); C.blue = rgbVar('--blue', [93, 187, 248]);
+    C.teal = rgbVar('--teal', [127, 214, 200]); C.red = rgbVar('--red', [240, 100, 110]);
+    C.bg = rgbVar('--bg', [2, 3, 10]);
+    const putih = (c, k) => c.map(v => Math.round(lerp(v, 255, k)));
+    spr = {
+      garis: [garisSpr(putih(C.lav, 0.25)), garisSpr(C.blue), garisSpr(C.teal)],
+      garisM: garisSpr(C.red),
+      kilat: [kilatSpr(putih(C.lav, 0.75)), kilatSpr(putih(C.blue, 0.45)), kilatSpr(putih(C.teal, 0.6))],
+      kilatM: kilatSpr(putih(C.red, 0.5)),
+      lembut: lembutSpr(C.lav),
+      duri: duriSpr(C.lav),
+    };
+  }
+  function garisSpr(rgb) { // garis setebal 1px: terang di pangkal, pudar ke ujung
+    const c = document.createElement('canvas'); c.width = 256; c.height = 1;
+    const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 256, 0), s = rgb.join(',');
+    gr.addColorStop(0, `rgba(${s},0)`); gr.addColorStop(0.03, `rgba(${s},1)`); gr.addColorStop(0.4, `rgba(${s},.72)`); gr.addColorStop(1, `rgba(${s},0)`);
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 1);
+    return c;
+  }
+  function kilatSpr(rgb) { // potongan terang yang bergerak di sepanjang garis
+    const c = document.createElement('canvas'); c.width = 32; c.height = 1;
+    const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 32, 0), s = rgb.join(',');
+    gr.addColorStop(0, `rgba(${s},0)`); gr.addColorStop(0.2, `rgba(${s},1)`); gr.addColorStop(0.8, `rgba(${s},1)`); gr.addColorStop(1, `rgba(${s},0)`);
+    g.fillStyle = gr; g.fillRect(0, 0, 32, 1);
+    return c;
+  }
+  function lembutSpr(rgb) { // cahaya lembut (hanya untuk efek glow)
+    const c = document.createElement('canvas'); c.width = 128; c.height = 32;
+    const g = c.getContext('2d'), s = rgb.join(',');
+    const gr = g.createLinearGradient(0, 0, 128, 0);
+    gr.addColorStop(0, `rgba(${s},1)`); gr.addColorStop(0.35, `rgba(${s},.5)`); gr.addColorStop(1, `rgba(${s},0)`);
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 32);
+    g.globalCompositeOperation = 'destination-in';
+    const vg = g.createLinearGradient(0, 0, 0, 32);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(0.5, 'rgba(0,0,0,1)'); vg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = vg; g.fillRect(0, 0, 128, 32);
+    return c;
+  }
+  function duriSpr(rgb) { // batang ungu-putih di luar cincin 01 (bergaris halus memanjang)
+    const c = document.createElement('canvas'); c.width = 64; c.height = 16;
+    const g = c.getContext('2d');
+    const w = rgb.map(v => Math.round(lerp(v, 255, 0.72))).join(','), s = rgb.map(v => Math.round(lerp(v, 255, 0.25))).join(',');
+    for (let y = 0; y < 16; y++) {
+      if (Math.random() < 0.05) continue;
+      const end = rnd(0.82, 1) * 64, a = rnd(0.6, 1) * (y === 0 || y === 15 ? 0.45 : 1);
+      const gr = g.createLinearGradient(0, 0, end, 0);
+      gr.addColorStop(0, `rgba(${w},${a.toFixed(2)})`); gr.addColorStop(0.5, `rgba(${s},${(a * 0.85).toFixed(2)})`); gr.addColorStop(0.86, `rgba(${s},${(a * 0.6).toFixed(2)})`); gr.addColorStop(1, `rgba(${s},0)`);
+      g.fillStyle = gr; g.fillRect(0, y, end, 1);
+    }
+    return c;
+  }
+
+  // ---- tekstur cincin (dibuat sekali, diputar tiap frame) ----
+  const KATA = (() => { const a = []; P.peristiwa.forEach(e => e.split('.').forEach(w => a.push(w))); return a; })();
+  const kata = () => KATA[(Math.random() * KATA.length) | 0] + (Math.random() < 0.6 ? ' ' + KATA[(Math.random() * KATA.length) | 0] : '');
+  function bangunCincin(k) {
+    const rg = CINCIN[k];
+    const ext = rg.r1 + (rg.angka ? 0.055 : 0.03);
+    let s = R * ZMAX * dpr;
+    let size = Math.ceil(2 * ext * s);
+    if (size > MAXTEX) { s *= MAXTEX / size; size = MAXTEX; }
+    const c = document.createElement('canvas'); c.width = c.height = size;
+    const g = c.getContext('2d');
+    g.translate(size / 2, size / 2);
+    const r0 = rg.r0 * s, r1 = rg.r1 * s, fam = fontFam();
+    const lav = k === 0;
+    const base = lav ? '162,156,212' : '150,168,194';
+    // dasar pita
+    g.fillStyle = lav ? 'rgba(11,10,24,.97)' : 'rgba(7,11,19,.96)';
+    g.beginPath(); g.arc(0, 0, r1, 0, TAU); g.arc(0, 0, r0, TAU, 0, true); g.fill();
+    // sel-sel
+    const n = rg.sel, step = TAU / n;
+    const hw = Math.max(0.6, (Math.PI * r0 / n) * 0.82);
+    const pad = 0.004 * s;
+    const x0 = r0 + pad, x1 = r1 - pad, len = x1 - x0;
+    const u = Math.max(0.7, hw * 0.12);
+    for (let i = 0; i < n; i++) {
+      g.save(); g.rotate((i + 0.5) * step);
+      g.fillStyle = lav ? 'rgba(46,42,80,.66)' : 'rgba(26,36,52,.66)';
+      g.fillRect(x0, -hw, len, 2 * hw);
+      const tipe = Math.random();
+      if (tipe < 0.42) { // kode batang
+        let x = x0 + len * rnd(0.03, 0.12); const xe = x1 - len * rnd(0.02, 0.25);
+        while (x < xe) {
+          const w = rnd(0.5, 2.2) * u;
+          if (Math.random() < 0.8) { g.fillStyle = `rgba(${base},${rnd(0.14, 0.62).toFixed(2)})`; g.fillRect(x, -hw * 0.8, w, hw * 1.6); }
+          x += w + rnd(0.5, 2.4) * u;
+        }
+      } else if (tipe < 0.76) { // baris-baris teks mini
+        const baris = hw > 7 ? 3 : 2, fs = Math.max(3, (hw * 1.7) / (baris + 0.4));
+        g.font = `500 ${fs.toFixed(1)}px ${fam}`; g.textBaseline = 'middle'; g.textAlign = 'left';
+        for (let b = 0; b < baris; b++) {
+          g.fillStyle = `rgba(${base},${rnd(0.3, 0.7).toFixed(2)})`;
+          g.fillText(kata(), x0 + len * 0.05, -hw * 0.82 + (b + 0.5) * (hw * 1.64 / baris), len * 0.9);
+        }
+      } else if (tipe < 0.9) { // titik-titik
+        const ds = Math.max(0.8, hw * 0.26), cols = Math.floor((len * 0.9) / (ds * 2.2));
+        g.fillStyle = `rgba(${base},${rnd(0.45, 0.8).toFixed(2)})`;
+        for (const ry of [-0.55, 0, 0.55]) for (let cI = 0; cI < cols; cI++) if (Math.random() < 0.34) g.fillRect(x0 + len * 0.05 + cI * ds * 2.2, ry * hw - ds / 2, ds, ds);
+      } else { // blok
+        g.fillStyle = `rgba(${base},${rnd(0.08, 0.22).toFixed(2)})`;
+        g.fillRect(x0 + len * 0.05, -hw * 0.76, len * rnd(0.3, 0.88), hw * 1.52);
+      }
+      g.restore();
+    }
+    // pita makin gelap ke arah luar (seperti di video)
+    g.save();
+    g.globalCompositeOperation = 'source-atop';
+    const fade = g.createRadialGradient(0, 0, r0, 0, 0, r1);
+    fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(0.35, 'rgba(0,0,0,.04)'); fade.addColorStop(1, 'rgba(0,0,0,.3)');
+    g.fillStyle = fade; g.beginPath(); g.arc(0, 0, r1 + 1, 0, TAU); g.arc(0, 0, r0 - 1, TAU, 0, true); g.fill();
+    g.restore();
+    // tepi pita: tepi dalam terang, tepi luar redup
+    g.lineWidth = Math.max(1, (lav ? 0.0026 : 0.0024) * s);
+    g.strokeStyle = lav ? 'rgba(186,176,246,.72)' : 'rgba(186,222,236,.72)';
+    g.beginPath(); g.arc(0, 0, r0 - (lav ? 0.0035 : 0.0015) * s, 0, TAU); g.stroke();
+    g.lineWidth = Math.max(1, 0.0014 * s);
+    g.strokeStyle = lav ? 'rgba(150,140,210,.32)' : 'rgba(150,170,196,.3)';
+    g.beginPath(); g.arc(0, 0, r1 + 0.0015 * s, 0, TAU); g.stroke();
+    // garis luar + tanda skala
+    const tb = (rg.r1 + 0.01) * s;
+    g.lineWidth = Math.max(0.8, 0.0011 * s);
+    g.strokeStyle = 'rgba(140,156,182,.5)';
+    g.beginPath(); g.arc(0, 0, tb, 0, TAU); g.stroke();
+    g.strokeStyle = 'rgba(146,160,186,.55)';
+    g.beginPath();
+    for (let d = 0; d < 360; d += rg.tik) {
+      const besar = Math.abs(d % 10) < 1e-6, a = d * DEG, l = (besar ? 0.017 : 0.009) * s;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      g.moveTo(ca * tb, sa * tb); g.lineTo(ca * (tb + l), sa * (tb + l));
+    }
+    g.stroke();
+    if (rg.angka) {
+      g.fillStyle = 'rgba(125,138,160,.6)';
+      g.font = `500 ${Math.max(5, 0.0092 * s).toFixed(1)}px ${fam}`;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      const rl = (rg.r1 + 0.034) * s;
+      for (let d = 0; d < 360; d += 10) {
+        g.save(); g.rotate(d * DEG); g.translate(rl, 0); g.rotate(Math.PI / 2);
+        g.fillText(String(d).padStart(3, '0'), 0, 0); g.restore();
+      }
+    }
+    // label kelompok di tepi dalam
+    const fsL = Math.max(5, 0.0085 * s);
+    g.font = `600 ${fsL.toFixed(1)}px ${fam}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = lav ? 'rgba(170,160,235,.55)' : 'rgba(150,168,194,.58)';
+    const lbl = P.labelCincin[k] || [];
+    const rT = r0 - 0.016 * s;
+    lbl.forEach((txt, j) => {
+      let a = (j / lbl.length) * TAU + rnd(0.2, 0.9);
+      for (const chh of ('\u25AA ' + txt).split('')) {
+        const w = g.measureText(chh).width * 1.3, da = w / rT;
+        g.save(); g.rotate(a + da / 2); g.translate(rT, 0); g.rotate(Math.PI / 2); g.fillText(chh, 0, 0); g.restore();
+        a += da;
+      }
+    });
+    return { c, s, size };
+  }
+  function bangunInti() { // inti di dalam cincin 01: gelap, berisi jaring garis halus & lingkaran kecil
+    const s = R * ZMAX * dpr, r = (CINCIN[0].r0 - 0.006) * s;
+    const size = Math.min(1024, Math.ceil(2 * r)); const k = size / (2 * r);
+    const c = document.createElement('canvas'); c.width = c.height = size;
+    const g = c.getContext('2d'); g.translate(size / 2, size / 2); g.scale(k, k);
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, r);
+    gr.addColorStop(0, 'rgba(30,26,58,.45)'); gr.addColorStop(0.7, 'rgba(18,16,38,.5)'); gr.addColorStop(1, 'rgba(12,10,26,.2)');
+    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
+    const lw = Math.max(0.6, 1 / k) * Math.max(1, dpr * 0.8);
+    // sulur halus dari tepi ke dalam
+    g.lineWidth = lw;
+    for (let i = 0; i < 60; i++) {
+      const a = Math.random() * TAU, ar = rnd(0.94, 0.99) * r, b = a + rnd(-1.1, 1.1), br = rnd(0.25, 0.8) * r;
+      const c1 = a + rnd(-0.6, 0.6), c2 = b + rnd(-0.6, 0.6);
+      g.strokeStyle = `rgba(220,214,255,${rnd(0.04, 0.2).toFixed(3)})`;
+      g.beginPath(); g.moveTo(Math.cos(a) * ar, Math.sin(a) * ar);
+      g.bezierCurveTo(Math.cos(c1) * r * rnd(0.6, 0.95), Math.sin(c1) * r * rnd(0.6, 0.95), Math.cos(c2) * r * rnd(0.3, 0.8), Math.sin(c2) * r * rnd(0.3, 0.8), Math.cos(b) * br, Math.sin(b) * br);
+      g.stroke();
+    }
+    // lingkaran-lingkaran kecil
+    for (let i = 0; i < 46; i++) {
+      const a = Math.random() * TAU, rr = r * rnd(0.35, 0.92), z = r * rnd(0.025, 0.05);
+      g.strokeStyle = `rgba(215,210,255,${rnd(0.08, 0.28).toFixed(2)})`;
+      g.beginPath(); g.arc(Math.cos(a) * rr, Math.sin(a) * rr, z, 0, TAU); g.stroke();
+    }
+    // bintik
+    for (let i = 0; i < 380; i++) {
+      const a = Math.random() * TAU, rr = r * Math.sqrt(Math.random()) * 0.97, z = Math.max(0.6, r * rnd(0.004, 0.011));
+      g.fillStyle = `rgba(220,215,255,${rnd(0.05, 0.35).toFixed(2)})`;
+      g.fillRect(Math.cos(a) * rr, Math.sin(a) * rr, z, z);
+    }
+    return { c, r, size, k };
+  }
+
+  function ukur() {
+    cw = Math.max(1, viz.clientWidth); ch = Math.max(1, viz.clientHeight);
+    dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+    W = Math.max(1, Math.round(cw * dpr)); H = Math.max(1, Math.round(ch * dpr));
+    cv.width = W; cv.height = H;
+    gw = Math.max(1, Math.ceil(W * GS)); gh = Math.max(1, Math.ceil(H * GS));
+    gcv.width = gw; gcv.height = gh; g2cv.width = Math.max(1, Math.ceil(gw / 4)); g2cv.height = Math.max(1, Math.ceil(gh / 4));
+    R = Math.min(ch, cw / PUSAT.rasio);
+    cx = cw / 2 + PUSAT.x * R; cy = ch * PUSAT.y;
+    baca();
+    tekstur = [bangunCincin(0), bangunCincin(1), bangunCincin(2)];
+    teksturInti = bangunInti();
+    // arah sudut yang terlihat (garis cahaya hanya dimunculkan di bagian yang tampak)
+    binTerlihat = CINCIN.map(rg => {
+      const out = [];
+      for (let b = 0; b < 120; b++) {
+        const a = ((b + 0.5) / 120) * TAU, rr = (rg.r1 + 0.08) * R;
+        const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
+        if (x > -0.05 * R && x < cw + 0.05 * R && y > -0.05 * R && y < ch + 0.05 * R) out.push(a);
+      }
+      return out.length ? out : [Math.PI];
+    });
+  }
+
+  // ---- munculkan objek ----
+  const AWAL_GARIS = [0.198, 0.452, 0.7]; // garis cahaya mulai dari jarak ini (pecahan R)
+  function munculBerkas(k, now, st) {
+    const bins = binTerlihat[k]; if (!bins.length) return;
+    const ang = bins[(Math.random() * bins.length) | 0] + rnd(-1.5, 1.5) * DEG;
+    const sibuk = k === 2 ? st.g3 : k === 1 ? st.g2 : st.g1; // kepadatan area ini (0–1)
+    const maxLen = k === 2 ? lerp(0.2, 0.4, sibuk) : k === 1 ? lerp(0.08, 0.145, sibuk) : 0.07;
+    const nL = Math.round(rnd(5, 9 + 10 * sibuk) * (hemat ? 0.6 : 1)) + (k === 0 ? -3 : 0);
+    const sebar = rnd(0.003, 0.009 + 0.006 * sibuk);
+    const merah = k === 1 && st.gangguan && Math.random() < 0.15;
+    const garis = [];
+    for (let j = 0; j < nL; j++) {
+      const dashes = [];
+      const nd = Math.random() < 0.8 ? (1 + ((Math.random() * 3) | 0)) : 0;
+      for (let d = 0; d < nd; d++) dashes.push({ p: Math.random(), v: rnd(0.3, 1.0), l: rnd(0.006, 0.022) });
+      garis.push({ o: rnd(-sebar, sebar), s: Math.random() < 0.45 ? rnd(0, 0.06) : 0, l: maxLen * rnd(0.25, 1), a: rnd(0.16, 0.58), d: dashes });
+    }
+    berkas.push({ k, ang, t0: now, life: rnd(0.8, 1.8) * (k === 2 ? 1.1 : 0.9), r: AWAL_GARIS[k], g: garis, merah });
+  }
+  function munculSorot(k, now) {
+    const rg = CINCIN[k];
+    sorot[k].push({ i: (Math.random() * rg.sel) | 0, t0: now, life: rnd(0.6, 1.8), putih: Math.random() < 0.22 });
+  }
+  function munculLompat(now) {
+    const dari = Math.random() < 0.6 ? 0 : 1;
+    const bins = binTerlihat[dari];
+    const a1 = bins[(Math.random() * bins.length) | 0] + rnd(-3, 3) * DEG;
+    const d = (Math.random() < 0.5 ? -1 : 1) * rnd(0.05, 0.4);
+    lompat.push({ dari, a1, a2: a1 + d, t0: now, life: rnd(1.0, 2.4), n: 5 + ((Math.random() * 10) | 0), sp: rnd(0.002, 0.007), kip: rnd(0.003, 0.012) * (Math.random() < 0.5 ? -1 : 1), a: rnd(0.035, 0.11) });
+  }
+
+  // ---- gambar ----
+  function sektor(c, x, y, ra, rb, a0, a1) {
+    c.beginPath(); c.arc(x, y, rb, a0, a1); c.arc(x, y, ra, a1, a0, true); c.closePath();
+  }
+  function bezPart(p, t) { // potong kurva bezier kubik di t (de Casteljau)
+    const [x0, y0, x1, y1, x2, y2, x3, y3] = p;
+    const ax = lerp(x0, x1, t), ay = lerp(y0, y1, t), bx = lerp(x1, x2, t), by = lerp(y1, y2, t), qx = lerp(x2, x3, t), qy = lerp(y2, y3, t);
+    const dx = lerp(ax, bx, t), dy = lerp(ay, by, t), ex = lerp(bx, qx, t), ey = lerp(by, qy, t);
+    return [x0, y0, ax, ay, dx, dy, lerp(dx, ex, t), lerp(dy, ey, t)];
+  }
+  const diLuar = (x, y, m) => x < -m || x > W + m || y < -m || y > H + m;
+
+  function gambar(st, dt, now, garisCatatan) {
+    const z = st.zoom, Rd = R * z * dpr, cxD = cx * dpr, cyD = cy * dpr;
+    const act01 = st.g1;
+    const sp = PENGATURAN.kecepatanPutar;
+    for (let k = 0; k < 3; k++) rotasi[k] += CINCIN[k].putar * DEG * sp * dt;
+    intiRot += 3 * DEG * sp * dt;
+    const lw = Math.max(1, Math.round(dpr * clamp(R / 640, 0.8, 1.6))); // tebal garis tipis (piksel layar)
+
+    // munculkan objek baru (kepadatan mengikuti angka simulasi)
+    if (dt > 0) {
+      const frac = k => binTerlihat[k].length / 120;
+      const laju = [
+        (0.5 + 3 * st.g1) * frac(0),               // garis ungu pendek
+        (14 + 175 * st.g2) * frac(1),              // garis biru
+        (16 + 140 * st.g3) * frac(2),              // garis toska
+        3 + 12 * st.g2,                            // sel menyala cincin 02
+        5 + 14 * st.g3,                            // sel menyala cincin 03
+        12 + st.rateOper * 0.04,                   // kurva lompat
+      ];
+      const mult = hemat ? 0.55 : 1;
+      for (let i = 0; i < laju.length; i++) {
+        spawnAcc[i] += laju[i] * dt * mult;
+        let guard = 0;
+        while (spawnAcc[i] >= 1 && guard++ < 40) {
+          spawnAcc[i] -= 1;
+          if (i < 3) munculBerkas(i, now, st);
+          else if (i === 3) munculSorot(1, now);
+          else if (i === 4) munculSorot(2, now);
+          else munculLompat(now);
+        }
+        if (spawnAcc[i] > 4) spawnAcc[i] = 0;
+      }
+    }
+
+    // latar
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    ctx.fillStyle = `rgb(${C.bg.join(',')})`; ctx.fillRect(0, 0, W, H);
+    if (pakaiCahaya) {
+      gctx.setTransform(1, 0, 0, 1, 0, 0); gctx.globalCompositeOperation = 'source-over'; gctx.globalAlpha = 1;
+      gctx.clearRect(0, 0, gw, gh);
+      gctx.globalCompositeOperation = 'lighter';
+    }
+
+    // kabut ungu-biru samar di sekitar inti (makin terang saat beban tinggi)
+    const amb = ctx.createRadialGradient(cxD, cyD, 0.12 * Rd, cxD, cyD, 0.66 * Rd);
+    amb.addColorStop(0, `rgba(110,104,200,${(0.04 + 0.07 * act01).toFixed(3)})`); amb.addColorStop(0.45, `rgba(70,90,160,${(0.015 + 0.04 * act01).toFixed(3)})`); amb.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = amb; ctx.fillRect(cxD - 0.66 * Rd, cyD - 0.66 * Rd, 1.32 * Rd, 1.32 * Rd);
+
+    // kurva lompat antar cincin (di belakang cincin)
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineWidth = lw;
+    for (let i = lompat.length - 1; i >= 0; i--) {
+      const h = lompat[i], age = now - h.t0, p = age / h.life;
+      if (p >= 1 || p < 0) { lompat.splice(i, 1); continue; }
+      const tampil = sstep(p / 0.55), pudar = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4;
+      const rA = (h.dari === 0 ? 0.2 : CINCIN[1].r1 + 0.03) * Rd, rB = (CINCIN[h.dari + 1].r0 - 0.006) * Rd, dR = rB - rA;
+      const col = h.dari === 0 ? [205, 198, 250] : [170, 210, 240];
+      ctx.strokeStyle = `rgba(${col.join(',')},${(h.a * pudar).toFixed(3)})`;
+      ctx.beginPath();
+      let ujung = null;
+      for (let j = 0; j < h.n; j++) {
+        const jj = j - h.n / 2, o = jj * h.sp * Rd, a1 = h.a1 + jj * h.kip, da = h.a2 - a1; // ujung awal menyebar, ujung akhir menyatu
+        const pa = [a1, a1 + da * 0.55, h.a2 - da * 0.05, h.a2], pr = [rA, rA + dR * 0.15 + o, rB - dR * 0.55 + o, rB];
+        let pts = [];
+        for (let q = 0; q < 4; q++) pts.push(cxD + Math.cos(pa[q]) * pr[q], cyD + Math.sin(pa[q]) * pr[q]);
+        if (tampil < 1) pts = bezPart(pts, tampil);
+        ctx.moveTo(pts[0], pts[1]); ctx.bezierCurveTo(pts[2], pts[3], pts[4], pts[5], pts[6], pts[7]);
+        if (j === 0) ujung = [pts[6], pts[7]];
+      }
+      ctx.stroke();
+      if (ujung && tampil < 1) { // paket kecil di ujung kurva
+        ctx.fillStyle = `rgba(240,240,255,${(0.7 * pudar).toFixed(2)})`;
+        ctx.fillRect(ujung[0] - lw, ujung[1] - lw, 2 * lw, 2 * lw);
+      }
+    }
+
+    // penanda lingkaran kecil
+    ctx.lineWidth = lw;
+    for (const m of penanda) {
+      m.a += m.w * dt * sp;
+      const r = m.celah === 0 ? lerp(0.25, CINCIN[1].r0 - 0.02, m.t) : lerp(CINCIN[1].r1 + 0.06, CINCIN[2].r0 - 0.02, m.t);
+      const x = cxD + Math.cos(m.a) * r * Rd, y = cyD + Math.sin(m.a) * r * Rd;
+      if (diLuar(x, y, 20)) continue;
+      const merah = m.merah && st.merahCincin > 0.3;
+      ctx.strokeStyle = merah ? `rgba(${C.red.join(',')},${(0.6 * st.merahCincin).toFixed(2)})` : 'rgba(150,160,185,.3)';
+      ctx.beginPath(); ctx.arc(x, y, 0.0038 * Rd * m.z, 0, TAU); ctx.stroke();
+    }
+
+    // inti
+    ctx.globalCompositeOperation = 'source-over';
+    if (teksturInti) {
+      const ti = teksturInti, f = (Rd / (R * ZMAX * dpr)) / ti.k;
+      const ca = Math.cos(intiRot) * f, sa = Math.sin(intiRot) * f;
+      ctx.setTransform(ca, sa, -sa, ca, cxD, cyD);
+      ctx.globalAlpha = 0.6 + 0.4 * act01; // inti ikut "hidup" saat sibuk
+      ctx.drawImage(ti.c, -ti.size / 2, -ti.size / 2);
+      ctx.globalAlpha = 1; ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+
+    // cincin (tekstur diputar)
+    for (let k = 0; k < 3; k++) {
+      const tx = tekstur[k]; if (!tx) continue;
+      const f = Rd / tx.s, ca = Math.cos(rotasi[k]) * f, sa = Math.sin(rotasi[k]) * f;
+      ctx.setTransform(ca, sa, -sa, ca, cxD, cyD);
+      ctx.drawImage(tx.c, -tx.size / 2, -tx.size / 2);
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+    // ---- efek terang (additive) ----
+    ctx.globalCompositeOperation = 'lighter';
+    // cincin 01: sel menyala + "sikat" ungu-putih di luarnya
+    {
+      const rg = CINCIN[0], n = rg.sel, st0 = TAU / n, rot = rotasi[0];
+      const ra = (rg.r0 + 0.004) * Rd, rb = (rg.r1 - 0.004) * Rd, hw = 0.4;
+      const rDuri = 0.19 * Rd, wDuri = 2 * Math.sin(st0 * 0.4) * 0.19 * Rd;
+      for (let i = 0; i < n; i++) {
+        const a = (i + 0.5) * st0 + rot;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        if (diLuar(cxD + ca * rb, cyD + sa * rb, 0.3 * Rd)) continue;
+        const nz = vnoise(now * 1.7 + i * 3.7, i);
+        const I = act01 * (0.2 + 0.8 * nz);
+        const putih = nz > 0.86 && act01 > 0.3;
+        ctx.fillStyle = putih ? `rgba(225,220,255,${(I * 0.45).toFixed(3)})` : `rgba(${C.lav.join(',')},${(I * 0.3).toFixed(3)})`;
+        sektor(ctx, cxD, cyD, ra, rb, a - st0 * hw, a + st0 * hw); ctx.fill();
+        // sikat keluar
+        const nz2 = vnoise(now * 1.25 + i * 5.1, i + 99);
+        const ambang = lerp(0.66, 0.1, act01); // saat tenang hanya sedikit batang yang muncul
+        const L = (0.35 + 0.65 * act01) * (0.022 + Math.pow((nz2 - ambang) / (1 - ambang), 1.1) * (0.08 + 0.045 * act01)) * Rd;
+        if (nz2 > ambang) {
+          ctx.setTransform(ca, sa, -sa, ca, cxD, cyD);
+          ctx.globalAlpha = clamp((0.5 + 0.5 * nz2) * (0.5 + 0.5 * act01), 0, 1);
+          ctx.drawImage(spr.duri, rDuri, -wDuri / 2, L, wDuri);
+          if (pakaiCahaya) { gctx.setTransform(ca, sa, -sa, ca, cxD * GS, cyD * GS); gctx.globalAlpha = ctx.globalAlpha * 0.35; gctx.drawImage(spr.lembut, rDuri * GS, -wDuri * GS, L * 1.3 * GS, wDuri * GS * 2); gctx.setTransform(1, 0, 0, 1, 0, 0); gctx.globalAlpha = 1; }
+          ctx.globalAlpha = 1; ctx.setTransform(1, 0, 0, 1, 0, 0);
+        }
+      }
+    }
+
+    // sel menyala (cincin 02 & 03) — tajam, tanpa glow
+    for (let k = 1; k < 3; k++) {
+      const rg = CINCIN[k], st0 = TAU / rg.sel, rot = rotasi[k], arr = sorot[k];
+      const ra = (rg.r0 + 0.004) * Rd, rb = (rg.r1 - 0.004) * Rd;
+      const col = k === 1 ? C.blue : C.teal;
+      for (let j = arr.length - 1; j >= 0; j--) {
+        const h = arr[j], age = now - h.t0, p = age / h.life;
+        if (p >= 1 || p < 0) { arr.splice(j, 1); continue; }
+        const a = (h.i + 0.5) * st0 + rot;
+        if (diLuar(cxD + Math.cos(a) * rb, cyD + Math.sin(a) * rb, 40)) continue;
+        const env = p < 0.1 ? p / 0.1 : 1 - sstep((p - 0.1) / 0.9);
+        const c = h.putih ? col.map(v => Math.round(lerp(v, 255, 0.55))) : col;
+        ctx.fillStyle = `rgba(${c.join(',')},${(0.6 * env).toFixed(3)})`;
+        sektor(ctx, cxD, cyD, ra, rb, a - st0 * 0.41, a + st0 * 0.41); ctx.fill();
+      }
+    }
+    // sel merah saat gangguan (cincin 02)
+    if (st.merahCincin > 0) {
+      const rg = CINCIN[1], st0 = TAU / rg.sel, rot = rotasi[1];
+      const ra = (rg.r0 + 0.004) * Rd, rb = (rg.r1 - 0.004) * Rd;
+      for (const m of selMerah) {
+        const lv = sstep((st.merahNaik - m.u) / 0.12) * st.merahCincin;
+        if (lv <= 0.01) continue;
+        const a = (m.i + 0.5) * st0 + rot;
+        if (diLuar(cxD + Math.cos(a) * rb, cyD + Math.sin(a) * rb, 40)) continue;
+        const flick = 0.85 + 0.15 * vnoise(now * 6 + m.i, m.i);
+        ctx.fillStyle = `rgba(${C.red.join(',')},${(0.7 * lv * m.b * flick).toFixed(3)})`;
+        sektor(ctx, cxD, cyD, ra, rb, a - st0 * 0.42, a + st0 * 0.42); ctx.fill();
+      }
+      // tepi cincin 02 ikut memerah + kilau kecil di tepi dalam
+      const kuat = st.merahTepi;
+      ctx.strokeStyle = `rgba(${C.red.join(',')},${(0.6 * kuat).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1, 1.2 * lw);
+      ctx.beginPath(); ctx.arc(cxD, cyD, (rg.r1 + 0.0015) * Rd, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,170,180,${(0.35 * kuat).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(cxD, cyD, (rg.r0 - 0.0015) * Rd, 0, TAU); ctx.stroke();
+      for (const pc of percik) {
+        const a = pc.a + rot, kil = vnoise(now * 3 + pc.s, pc.s);
+        if (kil < 0.55) continue;
+        const x = cxD + Math.cos(a) * (rg.r0 - 0.003) * Rd, y = cyD + Math.sin(a) * (rg.r0 - 0.003) * Rd;
+        if (diLuar(x, y, 10)) continue;
+        const zz = (1 + 2.5 * (kil - 0.55)) * lw;
+        ctx.fillStyle = `rgba(255,215,225,${(kuat * (kil - 0.4)).toFixed(3)})`;
+        ctx.fillRect(x - zz, y - zz / 3, zz * 2, zz / 1.5); ctx.fillRect(x - zz / 3, y - zz, zz / 1.5, zz * 2);
+      }
+    }
+
+    // garis cahaya (streak) keluar dari cincin — tipis & tajam
+    for (let i = berkas.length - 1; i >= 0; i--) {
+      const b = berkas[i], age = now - b.t0, p = age / b.life;
+      if (p >= 1 || p < 0) { berkas.splice(i, 1); continue; }
+      const tumbuh = sstep(age / 0.35), pudar = p < 0.55 ? 1 : 1 - sstep((p - 0.55) / 0.45);
+      const ca = Math.cos(b.ang), sa = Math.sin(b.ang);
+      ctx.setTransform(ca, sa, -sa, ca, cxD, cyD);
+      const sp0 = b.merah ? spr.garisM : spr.garis[b.k];
+      const ks = b.merah ? spr.kilatM : spr.kilat[b.k];
+      const x0 = b.r * Rd;
+      for (const l of b.g) {
+        const L0 = l.l * Rd, len = L0 * tumbuh, xs = x0 + l.s * Rd, y = Math.round(l.o * Rd) - lw / 2;
+        ctx.globalAlpha = l.a * pudar;
+        ctx.drawImage(sp0, xs, y, len, lw);
+        ctx.globalAlpha = clamp(l.a * 1.4 * pudar, 0, 1);
+        for (const d of l.d) {
+          const pos = ((d.p + age * d.v) % 1) * L0;
+          if (pos > len) continue;
+          ctx.drawImage(ks, xs + pos, y, d.l * Rd, lw);
+        }
+      }
+    }
+    ctx.globalAlpha = 1; ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+
+    // kotak nomor 01 / 02 / 03 (diam, di garis tengah kiri)
+    const fs = Math.max(7, 0.0105 * R * dpr * z);
+    ctx.font = `700 ${fs.toFixed(1)}px ${fontFam()}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let k = 0; k < 3; k++) {
+      const x = cxD - CINCIN[k].lab * Rd, y = cyD;
+      if (x < -30 || x > W + 30) continue;
+      const w = fs * 2.15, h = fs * 1.45;
+      ctx.fillStyle = 'rgba(6,10,18,.94)'; ctx.fillRect(x - w / 2, y - h / 2, w, h);
+      ctx.strokeStyle = 'rgba(150,165,190,.32)'; ctx.lineWidth = Math.max(1, dpr * 0.8); ctx.strokeRect(x - w / 2 + 0.5, y - h / 2 + 0.5, w - 1, h - 1);
+      ctx.fillStyle = '#eef1f7'; ctx.fillText('0' + (k + 1), x, y + fs * 0.04);
+    }
+
+    // garis penunjuk kotak catatan
+    for (const gc of garisCatatan) {
+      if (gc.alpha <= 0) continue;
+      const pos = CATATAN_POS[gc.i], a = pos.sudut * DEG, rr = pos.r * Rd;
+      const tx = cxD + Math.cos(a) * rr, ty = cyD + Math.sin(a) * rr;
+      const merah = gc.i === 2;
+      ctx.strokeStyle = merah ? `rgba(${C.red.join(',')},${(0.7 * gc.alpha).toFixed(3)})` : `rgba(205,210,222,${(0.5 * gc.alpha).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1, dpr * 0.9);
+      ctx.beginPath(); ctx.moveTo(gc.x * dpr, gc.y * dpr); ctx.lineTo(tx, ty); ctx.stroke();
+      ctx.fillStyle = merah ? `rgba(255,170,175,${gc.alpha.toFixed(3)})` : `rgba(245,247,252,${gc.alpha.toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(tx, ty, Math.max(1.5, 2.3 * dpr), 0, TAU); ctx.fill();
+    }
+
+    // cahaya halus (bloom murah: perkecil lalu perbesar) — hanya untuk sikat cincin 01
+    if (pakaiCahaya) {
+      g2ctx.globalCompositeOperation = 'copy'; g2ctx.imageSmoothingEnabled = true;
+      g2ctx.drawImage(gcv, 0, 0, g2cv.width, g2cv.height);
+      ctx.globalCompositeOperation = 'lighter'; ctx.imageSmoothingEnabled = true;
+      ctx.globalAlpha = 0.45; ctx.drawImage(gcv, 0, 0, W, H);
+      ctx.globalAlpha = 0.4; ctx.drawImage(g2cv, 0, 0, W, H);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    }
+  }
+
+  function turunkanKualitas() { // dipanggil kalau komputer terlalu berat
+    if (dpr > 1.01) { maxDpr = Math.max(1, dpr - 0.5); ukur(); return true; }
+    if (pakaiCahaya) { pakaiCahaya = false; return true; }
+    return false;
+  }
+  return { ukur, gambar, turunkanKualitas };
+})();
+
+/* ================================ 10. PANEL BAWAH ================================ */
+const Panel = (() => {
+  const ids = ['pStream', 'pBatch', 'pHandler', 'pGroup', 'pLat', 'pThr', 'pRetry', 'pLoad'];
+  const semuaPenangan = [];
+  P.cincin.forEach((c, k) => c.penangan.forEach(n => semuaPenangan.push({ nama: n, k })));
+  ids.forEach((id, i) => {
+    const ph = $(id).querySelector('.ph');
+    ph.querySelector('b').textContent = P.panel[i][0];
+    ph.querySelector('span').textContent = P.panel[i][1].replace('{n}', String(semuaPenangan.length));
+  });
+  const kanvas = {};
+  ['cvBatch', 'cvGroup', 'cvLat', 'cvThr', 'cvRetry', 'cvLoad'].forEach(id => { const c = $(id); kanvas[id] = { c, g: c.getContext('2d'), w: 1, h: 1 }; });
+  let pdpr = 1;
+  function ukur() {
+    pdpr = Math.min(window.devicePixelRatio || 1, 2);
+    for (const k in kanvas) {
+      const o = kanvas[k], w = Math.max(1, o.c.clientWidth), h = Math.max(1, o.c.clientHeight);
+      o.w = Math.round(w * pdpr); o.h = Math.round(h * pdpr); o.c.width = o.w; o.c.height = o.h;
+    }
+  }
+
+  // ---- 1. aliran peristiwa ----
+  const kelIdx = {}; P.kelompok.forEach((g, i) => { kelIdx[g] = i; });
+  const BOBOT = [1.0, 0.95, 0.55, 0.6, 0.5, 0.35, 0.4, 0.45, 0.4, 0.3];
+  const evs = P.peristiwa.map(nm => { const g = nm.slice(0, nm.indexOf('.')); return { nm, g, w: kelIdx[g] != null ? BOBOT[kelIdx[g]] : 0.3 }; });
+  const pilih = gangguan => {
+    let tot = 0; for (const e of evs) tot += e.w * (gangguan && e.g === P.kelompokGangguan ? 3 : 1);
+    let r = Math.random() * tot;
+    for (const e of evs) { r -= e.w * (gangguan && e.g === P.kelompokGangguan ? 3 : 1); if (r <= 0) return e; }
+    return evs[0];
+  };
+  const box = $('streamRows'), NBARIS = 11, baris = [], data = [];
+  for (let i = 0; i < NBARIS; i++) {
+    const r = mk('div', 'sr'), a = mk('span', 'id'), b = mk('span', 'nm'), c = mk('span', 'lt');
+    r.append(a, b, c); box.append(r); baris.push({ r, a, b, c });
+  }
+  const ACAK = 'abcdefghijklmnopqrstuvwxyz0123456789_';
+  let acak = null, accAliran = 0;
+  function pushAliran(st) {
+    const e = pilih(st.gangguan);
+    const err = st.gangguan && e.g === P.kelompokGangguan && Math.random() < 0.75;
+    const lt = err ? P.kata.ULANG : Math.round(rnd(4, 30) * (1 + 0.35 * st.beban)) + 'ms';
+    data.unshift({ id: hex4(), nm: e.nm, lt, err });
+    if (data.length > NBARIS) data.pop();
+    for (let i = 0; i < NBARIS; i++) {
+      const d = data[i], br = baris[i];
+      if (!d) { br.a.textContent = ''; br.b.textContent = ''; br.c.textContent = ''; continue; }
+      br.a.textContent = d.id; br.b.textContent = d.nm; br.c.textContent = d.lt;
+      br.r.classList.toggle('err', d.err);
+    }
+    acak = { t: 0, nm: e.nm };
+  }
+  function animAcak(dt) {
+    if (!acak) return;
+    acak.t += dt;
+    const p = acak.t / 0.14, nm = acak.nm;
+    if (p >= 1) { baris[0].b.textContent = nm; acak = null; return; }
+    const k = Math.floor(p * nm.length);
+    let out = nm.slice(0, k);
+    for (let i = k; i < nm.length; i++) { const c = nm[i]; out += c === '.' ? '.' : ACAK[(Math.random() * ACAK.length) | 0]; }
+    baris[0].b.textContent = out;
+  }
+
+  // ---- 3. penangan ----
+  const hBox = $('handlerRows');
+  const hEls = semuaPenangan.map((h, i) => {
+    const r = mk('div', 'hr'), nm = mk('span', 'nm', h.nama), bar = mk('span', 'bar'), fill = mk('i'), val = mk('span', 'val', '0');
+    bar.append(fill); r.append(nm, bar, val); hBox.append(r);
+    return { r, fill, val, w: [1, 1.12, 1, 1.1, 0.7, 0.45, 1, 1, 0.9, 0.85][i] || 1, v: 0 };
+  });
+  const idxGagal = P.cincin[0].penangan.length; // penangan pertama di cincin 02
+  let hErr = false;
+
+  // ---- 4. kelompok × waktu ----
+  const gl = $('grpLabels');
+  P.kelompok.forEach(g => gl.append(mk('div', 'gl', g)));
+  const NKOL = 40, panas = []; let panasMax = 1;
+
+  // ---- data riwayat ----
+  const NBATANG = 40, batang = []; // ukuran batch per detak (40 batang = 10 detik)
+  const riwayatLat = [];        // {p50,p95,p99} tiap 50ms
+  const riwayatThr = [];        // data/dtk tiap 50ms
+  const warnaUlang = Array.from({ length: 128 }, () => rnd(0.72, 1));
+
+  function detak(st) { // tiap 250ms
+    batang.push(clamp(K.batch(st.s) * rnd(0.9, 1.1), 2, 98)); if (batang.length > NBATANG) batang.shift();
+    const kol = { v: [], e: [] };
+    for (let i = 0; i < P.kelompok.length; i++) {
+      kol.v.push(st.dtk * (BOBOT[i] || 0.3) * rnd(0.45, 1.35));
+      kol.e.push(st.gangguan && P.kelompok[i] === P.kelompokGangguan && Math.random() < 0.85);
+    }
+    panas.push(kol); if (panas.length > NKOL) panas.shift();
+    hEls.forEach((h, i) => {
+      let v;
+      if (i === idxGagal && st.gangguan) v = rnd(320, 340);
+      else v = (st.dtk / 9) * h.w * rnd(0.72, 1.18);
+      h.v = r5(v);
+      h.val.textContent = String(h.v);
+      h.fill.style.width = clamp((h.v / 335) * 100, 1.5, 100).toFixed(1) + '%';
+    });
+    const err = st.s >= 5.6 && st.s < 7.8;
+    if (err !== hErr) { hEls[idxGagal].r.classList.toggle('err', err); hErr = err; }
+  }
+  function sampel(st) { // tiap 50ms
+    riwayatLat.push({ a: st.p50, b: st.p95, c: st.p99 }); if (riwayatLat.length > 100) riwayatLat.shift();
+    riwayatThr.push(st.dtk); if (riwayatThr.length > 160) riwayatThr.shift();
+  }
+
+  // ---- elemen teks ----
+  const latRows = $('latRows');
+  const latVal = ['p50', 'p95', 'p99'].map((n, i) => {
+    const r = mk('div', 'lr'); r.style.top = ['5.1rem', '10.5rem', '15.8rem'][i];
+    const b = mk('b', '', '0'); r.append(mk('span', '', n), b); latRows.append(r); return b;
+  });
+  const thrBig = $('thrBig'), thrSub = $('thrSub'), ldTxt = $('ldTxt'), ldSub = $('ldSub');
+  const cache = {};
+  const setT = (el, key, t) => { if (cache[key] !== t) { cache[key] = t; el.textContent = t; } };
+  let thrErr = null; const latErr = [null, null, null];
+
+  // ---- gambar kanvas ----
+  function gBatch() {
+    const { g, w, h } = kanvas.cvBatch; g.clearRect(0, 0, w, h);
+    const uu = h / 150, yCap = Math.max(1, Math.round(uu)) - 0.5; // uu = piksel per satuan desain
+    g.strokeStyle = 'rgba(120,126,144,.6)'; g.lineWidth = Math.max(1, Math.round(1.6 * uu));
+    g.setLineDash([Math.max(1, Math.round(2 * uu)), Math.max(2, Math.round(11 * uu))]);
+    g.beginPath(); g.moveTo(0, yCap); g.lineTo(w, yCap); g.stroke(); g.setLineDash([]);
+    const n = NBATANG, bw = w / n, hMax = h - yCap - 0.5;
+    for (let i = 0; i < batang.length; i++) {
+      const v = batang[i], x = Math.round((n - batang.length + i) * bw), bh = Math.max(1, Math.round((v / 100) * hMax));
+      g.fillStyle = i === batang.length - 1 ? '#d8dbe8' : '#3c4050';
+      g.fillRect(x, h - bh, Math.max(1, Math.round(bw * 0.76)), bh);
+    }
+  }
+  function gGroup(st) {
+    const { g, w, h } = kanvas.cvGroup; g.clearRect(0, 0, w, h);
+    const rows = P.kelompok.length, cw = w / NKOL, rh = h / rows;
+    const gx = Math.max(1, cw * 0.16), gy = Math.max(1, rh * 0.18);
+    let mx = 1; for (const k of panas) for (const v of k.v) if (v > mx) mx = v;
+    panasMax = lerp(panasMax, mx, 0.08);
+    const red = st._red;
+    for (let c = 0; c < NKOL; c++) {
+      const kol = panas[c - (NKOL - panas.length)];
+      for (let r = 0; r < rows; r++) {
+        let a = 0.05;
+        if (kol) a = 0.05 + 0.85 * Math.pow(clamp(kol.v[r] / panasMax, 0, 1), 0.9);
+        g.fillStyle = kol && kol.e[r] ? `rgba(${red},${a.toFixed(3)})` : `rgba(206,211,226,${a.toFixed(3)})`;
+        g.fillRect(c * cw + gx / 2, r * rh + gy / 2, cw - gx, rh - gy);
+      }
+    }
+  }
+  function gLat() {
+    const { g, w, h } = kanvas.cvLat; g.clearRect(0, 0, w, h);
+    const mids = [0.142, 0.449, 0.75].map(f => f * h), lh = 0.307 * h;
+    const n = 100, dx = w / (n - 1);
+    g.lineWidth = Math.max(1, 1.1 * pdpr); g.strokeStyle = 'rgba(196,200,212,.75)'; g.lineJoin = 'round';
+    ['a', 'b', 'c'].forEach((key, li) => {
+      const mid = mids[li];
+      g.beginPath();
+      for (let i = 0; i < riwayatLat.length; i++) {
+        const v = riwayatLat[i][key];
+        const nv = clamp(Math.log(v / 8) / Math.log(1000 / 8), 0, 1);
+        const y = clamp(mid + 0.5 * lh - 1.4 * lh * nv, mid - 0.7 * lh, mid + 0.45 * lh);
+        const x = (n - riwayatLat.length + i) * dx;
+        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.stroke();
+    });
+  }
+  function gThr() {
+    const { g, w, h } = kanvas.cvThr; g.clearRect(0, 0, w, h);
+    const n = 160, dx = w / (n - 1), top = h * 0.02;
+    if (riwayatThr.length < 2) return;
+    const grad = g.createLinearGradient(0, top, 0, h);
+    grad.addColorStop(0, 'rgba(176,180,196,.62)'); grad.addColorStop(1, 'rgba(176,180,196,.03)');
+    g.beginPath(); g.moveTo((n - riwayatThr.length) * dx, h);
+    for (let i = 0; i < riwayatThr.length; i++) g.lineTo((n - riwayatThr.length + i) * dx, h - (h - top) * clamp(riwayatThr[i] / 2800, 0, 1));
+    g.lineTo(w, h); g.closePath(); g.fillStyle = grad; g.fill();
+  }
+  function gRetry(st) {
+    const { g, w, h } = kanvas.cvRetry; g.clearRect(0, 0, w, h);
+    const cols = 16, rows = 8, cw = w / cols, rh = h / rows, gp = Math.max(1, Math.min(cw, rh) * 0.14);
+    const red = st._redArr, kos = [17, 20, 32];
+    for (let i = 0; i < cols * rows; i++) {
+      const c = i % cols, r = (i / cols) | 0;
+      let col = kos;
+      if (i < st.ulangSel) {
+        const b = warnaUlang[i], f = st.ulangPudar;
+        const tgt = [red[0] * b * 0.93, red[1] * b * 0.85, red[2] * b * 0.85];
+        const mid = f > 0.5 ? 1 : f * 2; // memudar ke merah gelap lalu ke kosong
+        const dark = [lerp(90, tgt[0], (f - 0.5) * 2), lerp(28, tgt[1], (f - 0.5) * 2), lerp(36, tgt[2], (f - 0.5) * 2)];
+        col = f > 0.5 ? dark : [lerp(kos[0], 90, mid), lerp(kos[1], 28, mid), lerp(kos[2], 36, mid)];
+      }
+      g.fillStyle = `rgb(${col[0] | 0},${col[1] | 0},${col[2] | 0})`;
+      g.fillRect(c * cw + gp / 2, r * rh + gp / 2, cw - gp, rh - gp);
+    }
+  }
+  const profil = []; for (let i = 0; i <= 240; i++) profil.push(bebanAt((i / 240) * 10));
+  function gLoad(st) {
+    const { g, w, h } = kanvas.cvLoad; g.clearRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(255,255,255,.055)'; g.lineWidth = Math.max(1, pdpr * 0.8);
+    for (const f of [0, 0.265, 0.49, 0.758]) { const y = Math.round(f * h) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+    const yOf = v => h * 0.05 + (1 - v) * (h * 0.935);
+    g.strokeStyle = 'rgba(176,180,194,.72)'; g.lineWidth = Math.max(1, 1.3 * pdpr);
+    g.beginPath();
+    profil.forEach((v, i) => { const x = (i / 240) * w; if (i === 0) g.moveTo(x, yOf(v)); else g.lineTo(x, yOf(v)); });
+    g.stroke();
+    const x = Math.round((st.s / 10) * w) + 0.5, y = yOf(st.beban);
+    g.strokeStyle = 'rgba(232,234,242,.9)'; g.lineWidth = Math.max(1, pdpr);
+    g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
+    g.fillStyle = '#f2f4fa'; g.beginPath(); g.arc(x, y, Math.max(2, 2.6 * pdpr), 0, TAU); g.fill();
+  }
+
+  function frame(st, dt, jalan) {
+    if (jalan) {
+      accAliran += dt * 1000;
+      const interval = clamp(1000 / (12 + st.dtk / 180), 30, 90);
+      let guard = 0;
+      while (accAliran >= interval && guard++ < 4) { accAliran -= interval; pushAliran(st); }
+      if (accAliran > interval * 4) accAliran = 0;
+      animAcak(dt);
+    }
+    // teks
+    latVal.forEach((el, i) => {
+      const v = [st.p50, st.p95, st.p99][i];
+      setT(el, 'lat' + i, String(Math.round(v)));
+      const e = v > 300; if (e !== latErr[i]) { latErr[i] = e; el.classList.toggle('err', e); }
+    });
+    setT(thrBig, 'thr', fmt(st.dtkTampil));
+    const errThr = st.gangguan && st.diulang > 0;
+    setT(thrSub, 'thrSub', fmt(st.total) + ' ' + P.kata.total + ' · ' + (errThr ? fmt(st.diulang) + ' ' + P.kata.diulang : P.kata.semuaOk));
+    if (errThr !== thrErr) { thrErr = errThr; thrSub.classList.toggle('err', errThr); }
+    setT(ldTxt, 'ld', P.kata.beban + ' ' + Math.round(st.beban * 100) + '%');
+    setT(ldSub, 'ldSub', fmt(st.dtkTampil) + ' ' + P.kata.perDtk + ' · ' + fmt(st.antre1 + st.antre2) + ' ' + P.kata.antre);
+    // kanvas
+    gBatch(); gGroup(st); gLat(); gThr(); gRetry(st); gLoad(st);
+  }
+  return { ukur, frame, detak, sampel };
+})();
+
+/* ============================== 11. SKALA TAMPILAN ============================== */
+let skalaUser = Number(PENGATURAN.skalaUI) || 1;
+try { const sv = parseFloat(localStorage.getItem('resnarkoba.skala')); if (sv > 0.4 && sv < 3) skalaUser = sv; } catch (e) { /* abaikan */ }
+function terapkanSkala() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  let u = Math.min(vw / 1440, vh / 1100) * skalaUser;
+  u = Math.min(u, (vh * 0.62) / 526); // panel + kepala tidak boleh menelan seluruh layar
+  document.documentElement.style.setProperty('--u', Math.max(0.15, u).toFixed(4) + 'px');
+}
+function ubahUkuran() {
+  terapkanSkala();
+  Kepala.pasJudul();
+  Adegan.ukur();
+  Panel.ukur();
+}
+
+/* ================================ 12. LOOP UTAMA ================================ */
+let waktuSim = 0, jeda = false, terakhir = performance.now(), acc50 = 0, acc250 = 0;
+let beban = 0, cek = 0, cekN = 0;
+const redStr = () => rgbVar('--red', [240, 100, 110]);
+let RED = redStr();
+function lompatFase(i) {
+  const cyc = Math.floor(waktuSim / T);
+  waktuSim = cyc * T + (FASE[i] / 10) * T + 0.0001;
+}
+function loop(now) {
+  requestAnimationFrame(loop);
+  let dt = (now - terakhir) / 1000; terakhir = now;
+  if (!(dt > 0)) dt = 0; if (dt > 0.1) dt = 0.1;
+  const t0 = performance.now();
+  const d = jeda ? 0 : dt;
+  waktuSim += d;
+  const st = hitung(waktuSim);
+  // latensi bergetar halus
+  st.p50 = K.p50(st.s) * rnd(0.96, 1.04); st.p95 = K.p95(st.s) * rnd(0.97, 1.03); st.p99 = K.p99(st.s) * rnd(0.97, 1.03);
+  st._red = RED.join(','); st._redArr = RED;
+  if (!jeda) {
+    acc50 += d; acc250 += d;
+    let g = 0; while (acc50 >= 0.05 && g++ < 5) { acc50 -= 0.05; Panel.sampel(st); }
+    g = 0; while (acc250 >= 0.25 && g++ < 3) { acc250 -= 0.25; Panel.detak(st); }
+    if (acc50 > 1) acc50 = 0; if (acc250 > 1) acc250 = 0;
+  }
+  Kepala.update(st, d || dt);
+  Lapisan.update(st);
+  // titik awal garis penunjuk (sudut kotak catatan)
+  const vr = $('viz').getBoundingClientRect();
+  const gc = Lapisan.coEls.map((el, i) => {
+    const a = Lapisan.opac[i];
+    if (a <= 0) return { i, alpha: 0 };
+    const r = el.getBoundingClientRect(), p = CATATAN_POS[i];
+    return { i, alpha: a, x: r.left - vr.left + p.ax * r.width, y: r.top - vr.top + p.ay * r.height };
+  });
+  Adegan.gambar(st, d, waktuSim, gc);
+  Panel.frame(st, d, !jeda);
+  // kualitas otomatis
+  if (PENGATURAN.kualitas === 'otomatis') {
+    beban = lerp(beban, performance.now() - t0, 0.05);
+    cek += dt; cekN++;
+    if (cek > 3 && cekN > 60) { if (beban > 14) Adegan.turunkanKualitas(); cek = 0; cekN = 0; }
+  }
+}
+
+/* ============================== 13. TOMBOL KEYBOARD ============================== */
+window.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if (k === ' ') { jeda = !jeda; $('paused').style.display = jeda ? 'block' : 'none'; e.preventDefault(); }
+  else if (k >= '1' && k <= '5') lompatFase(Number(k) - 1);
+  else if (k === '+' || k === '=') { skalaUser = Math.min(2.5, skalaUser * 1.1); simpanSkala(); }
+  else if (k === '-' || k === '_') { skalaUser = Math.max(0.5, skalaUser / 1.1); simpanSkala(); }
+  else if (k === '0') { skalaUser = Number(PENGATURAN.skalaUI) || 1; simpanSkala(); }
+  else if (k === 'f' || k === 'F') {
+    if (!document.fullscreenElement) { const r = document.documentElement.requestFullscreen; if (r) r.call(document.documentElement).catch(() => {}); }
+    else if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  }
+});
+function simpanSkala() {
+  try { localStorage.setItem('resnarkoba.skala', String(skalaUser)); } catch (e) { /* abaikan */ }
+  ubahUkuran();
+}
+
+let tRes = 0;
+window.addEventListener('resize', () => { clearTimeout(tRes); tRes = setTimeout(ubahUkuran, 120); });
+
+/* ================================== 14. MULAI ================================== */
+ubahUkuran();
+for (let i = 0; i < 40; i++) Panel.detak(hitung(0));
+for (let i = 0; i < 100; i++) Panel.sampel(Object.assign({}, hitung(0), { p50: K.p50(0) * rnd(0.95, 1.05), p95: K.p95(0) * rnd(0.97, 1.03), p99: K.p99(0) * rnd(0.97, 1.03) }));
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { RED = redStr(); ubahUkuran(); });
+requestAnimationFrame(t => { terakhir = t; requestAnimationFrame(loop); });
+})();
+</script>
+</body>
+</html>
