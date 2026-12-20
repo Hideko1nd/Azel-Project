@@ -1,0 +1,248 @@
+<!--
+================= CONTEKAN =================
+File ini: "Kunang-Kunang Harapan". Tulis harapanmu, lalu harapan itu
+berubah jadi kunang-kunang yang terbang di langit malam.
+Klik kunang-kunang untuk membaca harapannya lagi.
+Harapan tersimpan di browser (localStorage), jadi tidak hilang saat di-refresh.
+
+Cari "GANTI:" (Ctrl+F) untuk melompat ke tiap bagian.
+
+1. Warna cahaya kunang  → cari  --cahaya
+   Pilihan: #ffe27a kuning ← dipakai sekarang | #9dffb0 hijau | #8fd3ff biru | #ffa3d1 pink
+2. Warna langit         → cari  --langit-atas / --langit-bawah
+   Pilihan: #0b1026 + #2a1b3d ungu malam ← sekarang | #001018 + #003040 laut | #1a0b0b + #3d1f1b senja
+3. Font                 → cari  --font
+   Pilihan: 'Georgia' ← sekarang | 'Trebuchet MS' | 'Courier New' | 'Verdana'
+4. Jumlah bintang       → cari  JUMLAH_BINTANG
+   Pilihan: 40 | 80 ← sekarang | 150
+5. Kecepatan terbang    → cari  KECEPATAN
+   Pilihan: 0.3 pelan | 0.6 ← sekarang | 1.2 cepat
+6. Judul halaman        → cari  <h1>
+
+Cara menjalankan: simpan sebagai index.html, lalu klik kanan → "Open with Live Server"
+(ekstensi Live Server), atau klik dua kali file-nya untuk buka di browser.
+Tombol "Hapus semua" untuk mengosongkan langit.
+============================================
+-->
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kunang-Kunang Harapan</title>
+  <style>
+    :root {
+      --cahaya: #ffe27a;        /* GANTI: warna kunang → #ffe27a | #9dffb0 | #8fd3ff | #ffa3d1 */
+      --langit-atas: #0b1026;   /* GANTI: warna langit atas → #0b1026 | #001018 | #1a0b0b */
+      --langit-bawah: #2a1b3d;  /* GANTI: warna langit bawah → #2a1b3d | #003040 | #3d1f1b */
+      --font: 'Georgia', serif; /* GANTI: font → 'Georgia' | 'Trebuchet MS' | 'Courier New' | 'Verdana' */
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      height: 100vh;
+      overflow: hidden;
+      font-family: var(--font);
+      color: #f3ecff;
+      background: linear-gradient(var(--langit-atas), var(--langit-bawah));
+    }
+
+    /* Bintang kecil di latar */
+    .bintang {
+      position: absolute;
+      width: 2px; height: 2px;
+      background: white;
+      border-radius: 50%;
+      animation: kedip 3s infinite alternate;
+    }
+    @keyframes kedip { from { opacity: 0.2; } to { opacity: 1; } }
+
+    /* Kotak tulis harapan */
+    .panel {
+      position: absolute;
+      bottom: 40px; left: 50%;
+      transform: translateX(-50%);
+      width: min(90%, 460px);
+      text-align: center;
+      z-index: 10;
+    }
+    h1 { font-weight: normal; letter-spacing: 2px; margin-bottom: 6px; }
+    .info { opacity: 0.7; font-size: 14px; margin-bottom: 16px; }
+
+    .baris { display: flex; gap: 8px; }
+    input {
+      flex: 1;
+      padding: 12px 16px;
+      border-radius: 999px;
+      border: 1px solid #ffffff40;
+      background: #ffffff15;
+      color: white;
+      font-family: inherit;
+      font-size: 15px;
+      outline: none;
+    }
+    input:focus { border-color: var(--cahaya); }
+
+    button {
+      padding: 12px 20px;
+      border: none;
+      border-radius: 999px;
+      background: var(--cahaya);
+      color: #222;
+      font-family: inherit;
+      font-weight: bold;
+      cursor: pointer;
+      transition: transform 0.2s;
+    }
+    button:hover { transform: scale(1.06); }
+    .hapus {
+      margin-top: 10px;
+      background: transparent;
+      color: #ffffff90;
+      font-size: 12px;
+      font-weight: normal;
+    }
+
+    /* Kunang-kunang */
+    .kunang {
+      position: absolute;
+      width: 12px; height: 12px;
+      border-radius: 50%;
+      background: var(--cahaya);
+      box-shadow: 0 0 12px 4px var(--cahaya), 0 0 30px 10px #ffffff20;
+      cursor: pointer;
+      animation: nyala 1.8s infinite alternate;
+    }
+    @keyframes nyala { from { opacity: 0.5; } to { opacity: 1; } }
+
+    /* Kartu yang muncul saat kunang diklik */
+    .kartu {
+      position: absolute;
+      top: 40%; left: 50%;
+      transform: translate(-50%, -50%) scale(0.8);
+      max-width: 80%;
+      padding: 24px 32px;
+      border-radius: 16px;
+      background: #ffffff18;
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--cahaya);
+      font-size: 20px;
+      font-style: italic;
+      text-align: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: 0.4s;
+      z-index: 20;
+    }
+    .kartu.tampil { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  </style>
+</head>
+<body>
+
+  <div class="kartu" id="kartu"></div>
+
+  <div class="panel">
+    <h1>Kunang-Kunang Harapan</h1> <!-- GANTI: judul halaman -->
+    <p class="info">Tulis harapanmu, lepaskan ke langit. Klik kunang-kunang untuk membacanya.</p>
+    <div class="baris">
+      <input id="teks" maxlength="80" placeholder="Aku berharap...">
+      <button id="lepas">Lepaskan ✨</button>
+    </div>
+    <button class="hapus" id="hapus">Hapus semua</button>
+  </div>
+
+  <script>
+    const JUMLAH_BINTANG = 80; // GANTI: jumlah bintang → 40 | 80 | 150
+    const KECEPATAN = 0.6;     // GANTI: kecepatan terbang → 0.3 | 0.6 | 1.2
+
+    const input = document.getElementById('teks');
+    const kartu = document.getElementById('kartu');
+    let daftarKunang = [];
+
+    // 1. Buat bintang di latar
+    for (let i = 0; i < JUMLAH_BINTANG; i++) {
+      const b = document.createElement('div');
+      b.className = 'bintang';
+      b.style.left = Math.random() * 100 + 'vw';
+      b.style.top = Math.random() * 70 + 'vh';
+      b.style.animationDelay = Math.random() * 3 + 's';
+      document.body.appendChild(b);
+    }
+
+    // 2. Membuat satu kunang-kunang dari sebuah harapan
+    function buatKunang(harapan) {
+      const el = document.createElement('div');
+      el.className = 'kunang';
+      document.body.appendChild(el);
+
+      const k = {
+        el: el,
+        teks: harapan,
+        x: window.innerWidth / 2,
+        y: window.innerHeight - 160,
+        arah: Math.random() * Math.PI * 2
+      };
+      el.addEventListener('click', () => tampilkanKartu(k.teks));
+      daftarKunang.push(k);
+    }
+
+    // 3. Tampilkan kartu harapan (pakai textContent supaya aman)
+    let timer;
+    function tampilkanKartu(teks) {
+      kartu.textContent = '“' + teks + '”';
+      kartu.classList.add('tampil');
+      clearTimeout(timer);
+      timer = setTimeout(() => kartu.classList.remove('tampil'), 3000);
+    }
+
+    // 4. Gerakkan semua kunang-kunang terus-menerus
+    function terbang() {
+      const lebar = window.innerWidth;
+      const tinggi = window.innerHeight - 200;
+
+      daftarKunang.forEach(k => {
+        k.arah += (Math.random() - 0.5) * 0.3; // belok sedikit secara acak
+        k.x += Math.cos(k.arah) * KECEPATAN;
+        k.y += Math.sin(k.arah) * KECEPATAN;
+
+        // pantul kalau kena tepi layar
+        if (k.x < 10 || k.x > lebar - 20) k.arah = Math.PI - k.arah;
+        if (k.y < 10 || k.y > tinggi) k.arah = -k.arah;
+        k.x = Math.min(Math.max(k.x, 10), lebar - 20);
+        k.y = Math.min(Math.max(k.y, 10), tinggi);
+
+        k.el.style.left = k.x + 'px';
+        k.el.style.top = k.y + 'px';
+      });
+      requestAnimationFrame(terbang);
+    }
+
+    // 5. Simpan & muat harapan dari browser
+    function simpan() {
+      localStorage.setItem('harapan', JSON.stringify(daftarKunang.map(k => k.teks)));
+    }
+    JSON.parse(localStorage.getItem('harapan') || '[]').forEach(buatKunang);
+
+    // 6. Tombol-tombol
+    function lepaskan() {
+      const harapan = input.value.trim();
+      if (!harapan) return;
+      buatKunang(harapan);
+      simpan();
+      tampilkanKartu(harapan);
+      input.value = '';
+    }
+    document.getElementById('lepas').addEventListener('click', lepaskan);
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') lepaskan(); });
+
+    document.getElementById('hapus').addEventListener('click', () => {
+      daftarKunang.forEach(k => k.el.remove());
+      daftarKunang = [];
+      simpan();
+    });
+
+    terbang();
+  </script>
+</body>
+</html>
